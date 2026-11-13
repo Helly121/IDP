@@ -1,5 +1,5 @@
 /**
- * AuthContext — Global authentication state for DevHub.
+ * AuthContext — Global authentication state for Keystone IDP.
  *
  * Provides:
  *   - user          : The authenticated user object (id, email, role, full_name) or null

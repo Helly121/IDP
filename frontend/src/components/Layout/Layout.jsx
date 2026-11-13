@@ -1,5 +1,5 @@
 /**
- * Layout - DevHub (Internal Developer Platform)
+ * Layout - Keystone IDP (Internal Developer Platform)
  * Navigation Bar & Shell with Authenticated User State & Role Badges
  */
 
@@ -47,7 +47,7 @@ export default function Layout({ children }) {
       {/* Top Banner Notice */}
       <div className="layout-top-banner">
         <div className="container layout-banner-content">
-          <span>See DevHub in action with live cluster telemetry.</span>
+          <span>See Keystone IDP in action with live cluster telemetry.</span>
           <a
             href="http://localhost:8000/docs"
             target="_blank"
@@ -75,7 +75,7 @@ export default function Layout({ children }) {
               </svg>
             </div>
             <div className="layout-brand-text">
-              <span className="brand-main">DevHub</span>
+              <span className="brand-main">Keystone IDP</span>
               <span className="brand-sub">Platform</span>
             </div>
           </Link>
@@ -142,7 +142,7 @@ export default function Layout({ children }) {
                   type="button"
                   className="btn-signout"
                   onClick={handleLogout}
-                  title="Sign out of DevHub"
+                  title="Sign out of Keystone IDP"
                 >
                   Sign Out
                 </button>
@@ -165,11 +165,11 @@ export default function Layout({ children }) {
       <footer className="layout-footer">
         <div className="container layout-footer-inner">
           <div className="footer-left">
-            <span className="footer-brand">DevHub</span>
+            <span className="footer-brand">Keystone IDP</span>
             <span className="footer-desc">Internal Developer Platform powered by Kubernetes & AI</span>
           </div>
           <div className="footer-right">
-            <span className="footer-copy">&copy; 2026 DevHub Platform Engineering</span>
+            <span className="footer-copy">&copy; 2026 Keystone IDP Platform Engineering</span>
           </div>
         </div>
       </footer>

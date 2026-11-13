@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.security import get_current_user, require_auth
+from app.models.project import Project
 from app.schemas.project import (
     ProjectCreate,
     ProjectResponse,

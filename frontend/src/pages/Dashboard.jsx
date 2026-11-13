@@ -1,5 +1,5 @@
 /**
- * Dashboard — DevHub (Internal Developer Platform)
+ * Dashboard — Keystone IDP (Internal Developer Platform)
  * Exact Spotify Portal Hero, Portal Ring, and Curved Horizon Sections
  */
 
@@ -187,7 +187,7 @@ export default function Dashboard() {
 
             {/* Headline */}
             <h1 className="portal-hero-headline">
-              DevHub Portal <br />
+              Keystone IDP Portal <br />
               <span className="portal-hero-subhead">for Platform Engineering</span>
             </h1>
 
@@ -287,7 +287,7 @@ export default function Dashboard() {
             <span className="section-kicker">BENCHMARK IMPACT &amp; DORA METRICS</span>
             <h2 className="section-title" id="platform-impact-title">Platform Impact &amp; Delivery Benchmarks</h2>
             <p className="impact-subtitle">
-              Quantitative comparison of DevHub automated self-service golden paths versus traditional manual cloud infrastructure delivery.
+              Quantitative comparison of Keystone IDP automated self-service golden paths versus traditional manual cloud infrastructure delivery.
             </p>
           </div>
           <div className="impact-badge-container">
@@ -368,14 +368,14 @@ export default function Dashboard() {
             <div className="impact-empty-info">
               <h4>Ready to quantify your engineering time savings?</h4>
               <p>
-                Each service provisioned through DevHub saves an estimated <strong>1.25 engineering hours</strong> by automating Kubernetes manifests, namespace isolation, and GitOps pipelines.
+                Each service provisioned through Keystone IDP saves an estimated <strong>1.25 engineering hours</strong> by automating Kubernetes manifests, namespace isolation, and GitOps pipelines.
               </p>
             </div>
             <Link to="/new-project" className="btn btn-secondary">Provision First Service</Link>
           </div>
         )}
 
-        {/* ── 4 Visual Comparisons: Manual vs. DevHub ── */}
+        {/* ── 4 Visual Comparisons: Manual vs. Keystone IDP ── */}
         <div className="impact-benchmarks-grid">
           {PLATFORM_BENCHMARKS.map((benchmark) => (
             <div className="impact-benchmark-card" key={benchmark.id}>
@@ -398,19 +398,19 @@ export default function Dashboard() {
                   <span>vs</span>
                 </div>
 
-                {/* DevHub Column */}
-                <div className="benchmark-col benchmark-col-devhub">
-                  <span className="col-type-tag col-type-tag-devhub">DEVHUB PLATFORM</span>
-                  <div className="col-val-display col-val-devhub">{benchmark.devhub.value}</div>
-                  <div className="col-label col-label-devhub">{benchmark.devhub.label}</div>
-                  <p className="col-detail">{benchmark.devhub.detail}</p>
+                {/* Keystone IDP Column */}
+                <div className="benchmark-col benchmark-col-keystone">
+                  <span className="col-type-tag col-type-tag-keystone">KEYSTONE IDP PLATFORM</span>
+                  <div className="col-val-display col-val-keystone">{benchmark.keystone?.value || benchmark.devhub?.value}</div>
+                  <div className="col-label col-label-keystone">{benchmark.keystone?.label || benchmark.devhub?.label}</div>
+                  <p className="col-detail">{benchmark.keystone?.detail || benchmark.devhub?.detail}</p>
                 </div>
               </div>
 
               {/* Visual meter bar */}
               <div className="benchmark-meter-wrap">
                 <div className="benchmark-meter-labels">
-                  <span>DevHub Efficiency Gain</span>
+                  <span>Keystone IDP Efficiency Gain</span>
                   <span className="meter-pct-text">{benchmark.pctReduction}% Improvement</span>
                 </div>
                 <div className="benchmark-meter-track">
@@ -436,7 +436,7 @@ export default function Dashboard() {
               <span className="dora-matrix-kicker">DORA PERFORMANCE BENCHMARKS</span>
               <h3 className="dora-matrix-title">DevOps Research &amp; Assessment (DORA) Benchmarks</h3>
               <p className="dora-matrix-desc">
-                Comparison of DevHub platform delivery maturity against industry software delivery performance standards.
+                Comparison of Keystone IDP platform delivery maturity against industry software delivery performance standards.
               </p>
             </div>
             <span className="badge badge-success">
@@ -457,9 +457,9 @@ export default function Dashboard() {
                       <span className="dora-label">Manual:</span>
                       <span className="dora-val-manual">{dora.manual}</span>
                     </div>
-                    <div className="dora-devhub-row">
-                      <span className="dora-label">DevHub:</span>
-                      <span className="dora-val-devhub">{dora.devhub}</span>
+                    <div className="dora-keystone-row">
+                      <span className="dora-label">Keystone IDP:</span>
+                      <span className="dora-val-keystone">{dora.keystone || dora.devhub}</span>
                     </div>
                   </div>
                   <div className="dora-item-footer">
@@ -478,13 +478,13 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* ── SECTION 2: "What is DevHub" (Screenshot 3 Style) ───── */}
+      {/* ── SECTION 2: "What is Keystone IDP" (Screenshot 3 Style) ───── */}
       <section className="what-is-section container">
         <div className="what-is-content">
-          <h2 className="what-is-title">What is DevHub</h2>
+          <h2 className="what-is-title">What is Keystone IDP</h2>
           <p className="what-is-desc">
-            DevHub is an open internal developer platform (IDP) framework designed for academic & engineering
-            organizations, powered by FastAPI, PostgreSQL, Kubernetes, and Google Gemini AI. Learn how DevHub transforms developer experience.
+            Keystone IDP is an open internal developer platform (IDP) framework designed for academic & engineering
+            organizations, powered by FastAPI, PostgreSQL, Kubernetes, and Google Gemini AI. Learn how Keystone IDP transforms developer experience.
           </p>
           <div className="what-is-action">
             <a
@@ -493,7 +493,7 @@ export default function Dashboard() {
               rel="noreferrer"
               className="btn btn-primary"
             >
-              DevHub 101
+              Keystone IDP 101
             </a>
           </div>
         </div>
@@ -597,7 +597,7 @@ export default function Dashboard() {
             <div className="container dome-content">
               <h2 className="dome-title">Let’s build!</h2>
               <p className="dome-subtitle">
-                Create self-service cloud infrastructure and microservices with DevHub.
+                Create self-service cloud infrastructure and microservices with Keystone IDP.
               </p>
               <div className="dome-cta">
                 <Link to="/new-project" className="btn btn-primary btn-pill-lg">

@@ -52,10 +52,15 @@ async def test_terraform_server_tool_definitions(temp_iac_workspace):
     write_tool = next(t for t in tools if t.name == "terraform_write_file")
     assert write_tool.is_mutating is True
     assert write_tool.category == ToolCategory.TERRAFORM
-    
+
+    patch_tool = next((t for t in tools if t.name == "terraform_patch_file"), None)
+    if patch_tool:
+        assert patch_tool.is_mutating is True
+        assert patch_tool.category == ToolCategory.TERRAFORM
+
     # Read-only tools must not be mutating
     for t in tools:
-        if t.name != "terraform_write_file":
+        if t.name not in ("terraform_write_file", "terraform_patch_file"):
             assert t.is_mutating is False, f"Tool {t.name} should not be mutating"
 
 

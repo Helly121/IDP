@@ -91,7 +91,7 @@
   font-weight: 700 !important;
 }
 
-/* ── Section 2: "What is DevHub" ────────────────────────────────── */
+/* ── Section 2: "What is Keystone IDP" ────────────────────────────────── */
 .what-is-section {
   display: flex;
   justify-content: center;
@@ -805,7 +805,8 @@
   letter-spacing: 0.05em;
 }
 
-.col-type-tag-devhub {
+.col-type-tag-devhub,
+.col-type-tag-keystone {
   color: #6ee7b7;
 }
 
@@ -816,7 +817,8 @@
   letter-spacing: -0.02em;
 }
 
-.col-val-devhub {
+.col-val-devhub,
+.col-val-keystone {
   color: #6ee7b7;
   text-shadow: 0 0 14px rgba(110, 231, 183, 0.3);
 }
@@ -827,7 +829,8 @@
   color: var(--color-text-secondary);
 }
 
-.col-label-devhub {
+.col-label-devhub,
+.col-label-keystone {
   color: #e2e8f0;
 }
 
@@ -1005,7 +1008,8 @@
 }
 
 .dora-manual-row,
-.dora-devhub-row {
+.dora-devhub-row,
+.dora-keystone-row {
   display: flex;
   align-items: baseline;
   gap: 0.5rem;
@@ -1022,7 +1026,8 @@
   color: #cbd5e1;
 }
 
-.dora-val-devhub {
+.dora-val-devhub,
+.dora-val-keystone {
   color: #6ee7b7;
   font-weight: 700;
 }

@@ -1,5 +1,5 @@
 /**
- * MultiStepForm — DevHub (Internal Developer Platform)
+ * MultiStepForm — Keystone IDP (Internal Developer Platform)
  * Exact Spotify Portal 2-Column "Try-Portal" Layout (Screenshot 1)
  */
 
@@ -152,11 +152,11 @@ export default function MultiStepForm() {
             </div>
 
             <h2 className="try-left-title">
-              See what DevHub can do for your engineering team
+              See what Keystone IDP can do for your engineering team
             </h2>
 
             <p className="try-left-desc">
-              DevHub is an internal developer portal (IDP) powered by Kubernetes & AI —
+              Keystone IDP is an internal developer portal (IDP) powered by Kubernetes & AI —
               fully managed, automated, and customized for high-velocity software engineering.
             </p>
           </div>
@@ -164,7 +164,7 @@ export default function MultiStepForm() {
           <div className="try-left-bullets">
             <h4 className="try-bullets-title">What to expect:</h4>
             <ul className="try-bullets-list">
-              <li>• A tailored look at DevHub’s software catalog, namespaces, and AI capabilities</li>
+              <li>• A tailored look at Keystone IDP’s software catalog, namespaces, and AI capabilities</li>
               <li>• Best practices from platform teams who’ve already scaled microservices</li>
               <li>• Automated CI/CD pipelines and declarative GitOps delivery</li>
               <li>• Instant answers and AI diagnosis for your hardest cluster questions</li>
@@ -175,7 +175,7 @@ export default function MultiStepForm() {
           <div className="try-testimonial-card">
             <span className="testimonial-role">Director of Platform Engineering</span>
             <p className="testimonial-quote">
-              “DevHub is allowing us to actually surface cloud infrastructure that hasn’t been
+              “Keystone IDP is allowing us to actually surface cloud infrastructure that hasn’t been
               possible in the past, which is super exciting, all within the context of our applications.”
             </p>
             <div className="testimonial-company-pill">
@@ -203,7 +203,7 @@ export default function MultiStepForm() {
                 </svg>
               </div>
 
-              <h3 className="try-success-title">Service Created in DevHub Catalog!</h3>
+              <h3 className="try-success-title">Service Created in Keystone IDP Catalog!</h3>
               <p className="try-success-sub">
                 Workload <strong>idp-{result.project?.service_name || formData.service_name}</strong> is registered. Cluster GitOps reconciliation has been scheduled.
               </p>
@@ -420,12 +420,12 @@ export default function MultiStepForm() {
                 />
               </div>
 
-              {/* Row 6: Live Manual vs. DevHub Effort Comparison */}
+              {/* Row 6: Live Manual vs. Keystone IDP Effort Comparison */}
               <div className="try-benchmark-card" aria-label="Live Effort Benchmark">
                 <div className="try-benchmark-header">
                   <div className="try-benchmark-title-wrap">
                     <span className="try-benchmark-badge">LIVE BENCHMARK</span>
-                    <h4 className="try-benchmark-title">Manual vs. DevHub Effort Comparison</h4>
+                    <h4 className="try-benchmark-title">Manual vs. Keystone IDP Effort Comparison</h4>
                   </div>
                   <span className="try-benchmark-estimate-pill">
                     *Live Estimate: {formData.language} • {formData.db_type === 'none' ? 'Stateless' : formData.db_type} • {formData.replicas} {formData.replicas === 1 ? 'Pod' : 'Pods'}
@@ -438,7 +438,7 @@ export default function MultiStepForm() {
                     <div className="try-bench-comparison">
                       <span className="bench-manual" title="Estimated manual provisioning time">{liveEffort.manualTimeFormatted}</span>
                       <span className="bench-arrow">vs</span>
-                      <span className="bench-devhub" title="DevHub self-service time">{liveEffort.devhubTimeFormatted}</span>
+                      <span className="bench-keystone" title="Keystone IDP self-service time">{liveEffort.keystoneTimeFormatted || liveEffort.devhubTimeFormatted}</span>
                     </div>
                     <span className="try-bench-sub text-green">Save ~{liveEffort.timeSavedFormatted}</span>
                   </div>
@@ -448,7 +448,7 @@ export default function MultiStepForm() {
                     <div className="try-bench-comparison">
                       <span className="bench-manual" title="Manual YAML / IaC lines">~{liveEffort.boilerplateAvoidedLines} lines</span>
                       <span className="bench-arrow">vs</span>
-                      <span className="bench-devhub" title="DevHub boilerplate needed">0 lines</span>
+                      <span className="bench-keystone" title="Keystone IDP boilerplate needed">0 lines</span>
                     </div>
                     <span className="try-bench-sub text-green">100% automated scaffolding</span>
                   </div>
@@ -458,7 +458,7 @@ export default function MultiStepForm() {
                     <div className="try-bench-comparison">
                       <span className="bench-manual">{liveEffort.manualSteps} manual steps</span>
                       <span className="bench-arrow">vs</span>
-                      <span className="bench-devhub">1 form submit</span>
+                      <span className="bench-keystone">1 form submit</span>
                     </div>
                     <span className="try-bench-sub text-green">Risk &lt; 2% (vs ~28% manual)</span>
                   </div>
@@ -494,7 +494,7 @@ export default function MultiStepForm() {
                   style={{ accentColor: '#1ed760', width: '18px', height: '18px', cursor: 'pointer' }}
                 />
                 <label htmlFor="agree" className="try-checkbox-label">
-                  I agree to provision this cloud service in accordance with DevHub infrastructure governance and cluster resource policies.
+                  I agree to provision this cloud service in accordance with Keystone IDP infrastructure governance and cluster resource policies.
                 </label>
               </div>
 

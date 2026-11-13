@@ -1,5 +1,5 @@
 """
-Token Benchmark Script for DevHub AI Agent.
+Token Benchmark Script for Keystone IDP AI Agent.
 
 Evaluates token consumption across 3 canonical DevOps scenarios:
 1. "Create the Terraform infrastructure for my project and prepare a CI/CD workflow"
@@ -637,7 +637,7 @@ def format_markdown_report(results: list[dict[str, Any]], mode_label: str) -> st
 
 
 async def main():
-    parser = argparse.ArgumentParser(description="DevHub AI Agent Token Benchmark")
+    parser = argparse.ArgumentParser(description="Keystone IDP AI Agent Token Benchmark")
     parser.add_argument("--real", action="store_true", help="Force real Gemini API call")
     parser.add_argument("--fake", action="store_true", help="Force offline fake model")
     parser.add_argument(
@@ -662,7 +662,7 @@ async def main():
 
     mode_label = "Real Gemini Model" if use_real else "Offline Scripted Fake Model"
     print("=" * 96)
-    print(f"DevHub AI Agent Token Benchmark — {mode_label}")
+    print(f"Keystone IDP AI Agent Token Benchmark — {mode_label}")
     print("=" * 96)
 
     # Ensure tools and DB are initialized

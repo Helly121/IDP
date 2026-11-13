@@ -1,5 +1,5 @@
 """
-Deterministic Intent & Tool Category Router for DevHub AI Agent.
+Deterministic Intent & Tool Category Router for Keystone IDP AI Agent.
 
 Selects a minimal subset of MCP tool categories per user request to slash
 prompt token overhead from ~3k tokens (all 29 tools) down to ~400-800 tokens.

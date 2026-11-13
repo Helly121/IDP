@@ -212,6 +212,14 @@ async def run_agent_stream(
 
     if model is None:
         model = _get_gemini_model(cat_key)
+
+    if model is None:
+        yield AgentEvent(
+            type=AgentEventType.ERROR,
+            data={"message": "AI agent is not available. Please configure GEMINI_API_KEY."},
+            timestamp=now(),
+        ).to_sse()
+        return
     try:
         uid = uuid.UUID(user_id)
         target_project_id = uuid.UUID(project_id) if project_id else None
@@ -245,15 +253,6 @@ async def run_agent_stream(
         yield AgentEvent(
             type=AgentEventType.ERROR,
             data={"message": "The selected service was not found or is not accessible."},
-            timestamp=now(),
-        ).to_sse()
-        return
-
-    model = _get_gemini_model()
-    if model is None:
-        yield AgentEvent(
-            type=AgentEventType.ERROR,
-            data={"message": "AI agent is not available. Please configure GEMINI_API_KEY."},
             timestamp=now(),
         ).to_sse()
         return

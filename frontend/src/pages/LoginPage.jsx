@@ -1,5 +1,5 @@
 /**
- * LoginPage — DevHub Authentication Portal
+ * LoginPage — Keystone IDP Authentication Portal
  *
  * Supports:
  * - Email & Password Sign In
@@ -141,7 +141,7 @@ export default function LoginPage() {
               <circle cx="18.5" cy="14.5" r="9.5" fill="#000000" />
             </svg>
           </div>
-          <h2>{isRegister ? 'Create an Account' : 'Welcome to DevHub'}</h2>
+          <h2>{isRegister ? 'Create an Account' : 'Welcome to Keystone IDP'}</h2>
           <p className="login-subtitle">
             {isRegister
               ? 'Join the academic self-service cloud platform'

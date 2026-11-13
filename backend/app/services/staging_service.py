@@ -1,5 +1,5 @@
 """
-Staging Workspace Service for DevHub AI Agent.
+Staging Workspace Service for Keystone IDP AI Agent.
 
 Manages isolated, per-session staging copies of IaC files and CI/CD workflows:
 - When a mutating tool (terraform_write_file or workflow_write) is proposed,

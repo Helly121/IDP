@@ -376,6 +376,7 @@
   font-family: var(--font-mono);
 }
 
+.bench-keystone,
 .bench-devhub {
   font-size: 0.88rem;
   font-weight: 800;

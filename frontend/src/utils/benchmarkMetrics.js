@@ -3,7 +3,7 @@
  *
  * Provides standardized constants and dynamic estimation heuristics for:
  * 1. Engineering hours saved (1.25 hrs / active service)
- * 2. Visual Manual vs. DevHub comparisons (deployment time, boilerplate, failure rate, tool usage)
+ * 2. Visual Manual vs. Keystone IDP comparisons (deployment time, boilerplate, failure rate, tool usage)
  * 3. Dynamic service creation effort benchmarking (language, framework, db, replicas)
  * 4. DORA metrics benchmarks
  *
@@ -52,7 +52,7 @@ export function countActiveServices(services) {
 }
 
 /**
- * Visual Manual vs. DevHub Platform Benchmarks for Dashboard
+ * Visual Manual vs. Keystone IDP Platform Benchmarks for Dashboard
  */
 export const PLATFORM_BENCHMARKS = [
   {
@@ -71,7 +71,14 @@ export const PLATFORM_BENCHMARKS = [
       value: '~15 mins',
       numeric: 15,
       unit: 'minutes',
-      label: 'DevHub Self-Service + GitOps',
+      label: 'Keystone IDP Self-Service + GitOps',
+      detail: 'Standardized golden-path synthesis and instant ArgoCD catalog registration',
+    },
+    keystone: {
+      value: '~15 mins',
+      numeric: 15,
+      unit: 'minutes',
+      label: 'Keystone IDP Self-Service + GitOps',
       detail: 'Standardized golden-path synthesis and instant ArgoCD catalog registration',
     },
     improvement: '6x faster',
@@ -91,6 +98,13 @@ export const PLATFORM_BENCHMARKS = [
       detail: 'Handcrafted Deployment, Service, ConfigMaps, Secrets, Ingress, and RBAC manifests',
     },
     devhub: {
+      value: '0 lines',
+      numeric: 0,
+      unit: 'lines',
+      label: 'Automated Platform Scaffolding',
+      detail: 'Zero manual YAML needed; standardized manifests generated dynamically',
+    },
+    keystone: {
       value: '0 lines',
       numeric: 0,
       unit: 'lines',
@@ -120,6 +134,13 @@ export const PLATFORM_BENCHMARKS = [
       label: 'Policy-Enforced Golden Paths',
       detail: 'Built-in schema validation, RBAC checks, and cluster-compatible specs',
     },
+    keystone: {
+      value: '< 2%',
+      numeric: 2,
+      unit: '% error rate',
+      label: 'Policy-Enforced Golden Paths',
+      detail: 'Built-in schema validation, RBAC checks, and cluster-compatible specs',
+    },
     improvement: '14x fewer errors',
     savingsPerService: '93% risk reduction',
     pctReduction: 93,
@@ -143,6 +164,13 @@ export const PLATFORM_BENCHMARKS = [
       label: 'Unified IDP Experience',
       detail: 'Single pane of glass for catalog, self-service provisioning, and AI mentor diagnostics',
     },
+    keystone: {
+      value: '1 portal',
+      numeric: 1,
+      unit: 'portal',
+      label: 'Unified IDP Experience',
+      detail: 'Single pane of glass for catalog, self-service provisioning, and AI mentor diagnostics',
+    },
     improvement: '83% less switching',
     savingsPerService: '1 unified interface',
     pctReduction: 83,
@@ -158,6 +186,7 @@ export const DORA_BENCHMARKS = [
     name: 'Deployment Frequency',
     manual: 'Bi-weekly / Monthly (Approval bottlenecks)',
     devhub: 'On-Demand / Multiple times per day',
+    keystone: 'On-Demand / Multiple times per day',
     statusBadge: 'Elite Performer',
     benefit: 'High velocity without manual handoffs',
   },
@@ -166,6 +195,7 @@ export const DORA_BENCHMARKS = [
     name: 'Lead Time for Changes',
     manual: '3 to 5 business days for infrastructure tickets',
     devhub: '< 15 minutes self-service to cluster',
+    keystone: '< 15 minutes self-service to cluster',
     statusBadge: 'Elite Performer',
     benefit: 'Instant provisioning via GitOps',
   },
@@ -174,6 +204,7 @@ export const DORA_BENCHMARKS = [
     name: 'Change Failure Rate',
     manual: '25% - 30% rollback / hotfix frequency',
     devhub: '< 2% failure rate with automated policy checks',
+    keystone: '< 2% failure rate with automated policy checks',
     statusBadge: 'High Performer',
     benefit: 'Prevent misconfigurations before sync',
   },
@@ -182,6 +213,7 @@ export const DORA_BENCHMARKS = [
     name: 'Time to Restore Service (MTTR)',
     manual: '4+ hours (Manual triaging & distributed log search)',
     devhub: '< 15 minutes with AI Mentor root-cause analysis',
+    keystone: '< 15 minutes with AI Mentor root-cause analysis',
     statusBadge: 'Elite Performer',
     benefit: 'AI-assisted log diagnostics & remediation',
   },
@@ -238,7 +270,7 @@ export function calculateServiceEffort(config = {}) {
   const totalBoilerplateLines = baseBoilerplateLines + langEffort.boilerplateLines + dbEffort.boilerplateLines + replicaBoilerplate;
   const totalManualSteps = baseManualSteps + dbEffort.manualSteps + replicaSteps;
 
-  // DevHub effort (always 1-2 minutes, 0 manual boilerplate lines, 1 step submission)
+  // Keystone IDP effort (always 1-2 minutes, 0 manual boilerplate lines, 1 step submission)
   const devhubMinutes = 1;
   const devhubBoilerplateLines = 0;
   const devhubSteps = 1;
@@ -253,14 +285,18 @@ export function calculateServiceEffort(config = {}) {
       : `${totalManualMinutes} mins`,
     devhubTimeMinutes: devhubMinutes,
     devhubTimeFormatted: '< 1 min',
+    keystoneTimeMinutes: devhubMinutes,
+    keystoneTimeFormatted: '< 1 min',
     timeSavedHours,
     timeSavedFormatted: `${timeSavedHours} hrs`,
     boilerplateAvoidedLines: totalBoilerplateLines,
     devhubBoilerplateLines,
     manualSteps: totalManualSteps,
     devhubSteps,
+    keystoneSteps: devhubSteps,
     estimatedFailureRiskManual: '28%',
     estimatedFailureRiskDevHub: '< 2%',
+    estimatedFailureRiskKeystone: '< 2%',
     disclaimer: 'Estimates based on standardized microservice infrastructure benchmarks.',
   };
 }
