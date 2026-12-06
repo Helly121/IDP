@@ -38,6 +38,96 @@ from app.services import project_service
 
 logger = logging.getLogger(__name__)
 
+# Workspace-mutating tools subject to formal verification and bounded CEGIS repair
+_VERIFIED_MUTATING_TOOLS: frozenset[str] = frozenset({
+    "terraform_write_file",
+    "terraform_patch_file",
+    "workflow_write",
+    "workflow_patch",
+    "k8s_apply_manifest",
+})
+
+
+def _stage_mutating_proposal(
+    session_id: uuid.UUID,
+    tool_name: str,
+    tool_params: dict[str, Any],
+) -> None:
+    """Stage a proposed workspace mutation into the per-session staging tree."""
+    from app.services import staging_service
+
+    if tool_name == "terraform_patch_file":
+        from app.mcp_servers.terraform_server import _get_iac_root
+
+        staging_service.stage_terraform_patch(
+            session_id=session_id,
+            file_path=tool_params.get("file_path", ""),
+            old_string=tool_params.get("old_string", ""),
+            new_string=tool_params.get("new_string", ""),
+            real_iac_root=_get_iac_root(),
+        )
+    elif tool_name == "workflow_patch":
+        from app.mcp_servers.workflow_server import _get_workflows_root
+
+        staging_service.stage_workflow_patch(
+            session_id=session_id,
+            workflow_name=tool_params.get("file_path") or tool_params.get("workflow_name", ""),
+            old_string=tool_params.get("old_string", ""),
+            new_string=tool_params.get("new_string", ""),
+            real_workflows_root=_get_workflows_root(),
+        )
+    elif tool_name == "terraform_write_file":
+        from app.mcp_servers.terraform_server import _get_iac_root
+
+        staging_service.stage_terraform_file(
+            session_id=session_id,
+            file_path=tool_params.get("file_path", ""),
+            content=tool_params.get("content", ""),
+            real_iac_root=_get_iac_root(),
+        )
+    elif tool_name == "workflow_write":
+        from app.mcp_servers.workflow_server import _get_workflows_root
+
+        staging_service.stage_workflow_file(
+            session_id=session_id,
+            workflow_name=tool_params.get("workflow_name", ""),
+            content=tool_params.get("content", ""),
+            real_workflows_root=_get_workflows_root(),
+        )
+    elif tool_name == "k8s_apply_manifest":
+        import yaml
+
+        manifest_yaml = tool_params.get("manifest_yaml", "")
+        namespace = tool_params.get("namespace")
+        docs = [d for d in yaml.safe_load_all(manifest_yaml) if d is not None]
+        if not docs:
+            raise ValueError("manifest_yaml must contain at least one valid Kubernetes YAML document")
+
+        first_doc = docs[0] if isinstance(docs[0], dict) else {}
+        kind_str = str(first_doc.get("kind") or "manifest").lower()
+        meta = first_doc.get("metadata") if isinstance(first_doc.get("metadata"), dict) else {}
+        name_str = str(meta.get("name") or "proposal").lower()
+
+        if namespace:
+            for doc in docs:
+                if isinstance(doc, dict):
+                    doc_meta = doc.setdefault("metadata", {})
+                    if isinstance(doc_meta, dict) and not doc_meta.get("namespace"):
+                        doc_meta["namespace"] = str(namespace)
+
+        normalized_yaml = yaml.safe_dump_all(docs, sort_keys=False)
+        manifest_path = (
+            tool_params.get("manifest_path")
+            or tool_params.get("file_path")
+            or f"staged/{kind_str}-{name_str}.yaml"
+        )
+        staging_service.stage_k8s_manifest(
+            session_id=session_id,
+            manifest_path=manifest_path,
+            content=normalized_yaml,
+            real_k8s_root=settings.resolve_k8s_dir(),
+        )
+
 # Cache one GenerativeModel per frozenset of ToolCategory
 _model_cache: dict[frozenset[ToolCategory], Any] = {}
 
@@ -313,6 +403,7 @@ async def run_agent_stream(
         max_iterations = settings.AGENT_MAX_ITERATIONS
         iteration = 0
         seen_tool_calls: set[str] = set()
+        cegis_attempts = 0
 
         # Token usage tracking
         total_prompt_tokens = 0
@@ -402,7 +493,8 @@ async def run_agent_stream(
                     data={
                         "tool_name": tool_name,
                         "params": tool_params,
-                        "is_mutating": registry.is_mutating(tool_name),
+                        "is_mutating": registry.is_mutating(tool_name)
+                        or tool_name in _VERIFIED_MUTATING_TOOLS,
                     },
                     timestamp=now(),
                 ).to_sse()
@@ -437,117 +529,241 @@ async def run_agent_stream(
                 seen_tool_calls.add(call_signature)
 
                 # Check if this is a mutating tool
-                if registry.is_mutating(tool_name):
-                    # For patch tools, apply patch to staged copy at proposal time.
-                    # Fail immediately if old_string is not found exactly once.
-                    stage_error = None
-                    try:
+                if registry.is_mutating(tool_name) or tool_name in _VERIFIED_MUTATING_TOOLS:
+                    if tool_name in _VERIFIED_MUTATING_TOOLS:
                         from app.services import staging_service
-                        if tool_name == "terraform_patch_file":
-                            from app.mcp_servers.terraform_server import _get_iac_root
-                            staging_service.stage_terraform_patch(
-                                session_id=sid,
-                                file_path=tool_params.get("file_path", ""),
-                                old_string=tool_params.get("old_string", ""),
-                                new_string=tool_params.get("new_string", ""),
-                                real_iac_root=_get_iac_root(),
-                            )
-                        elif tool_name == "workflow_patch":
-                            from app.mcp_servers.workflow_server import _get_workflows_root
-                            staging_service.stage_workflow_patch(
-                                session_id=sid,
-                                workflow_name=tool_params.get("file_path") or tool_params.get("workflow_name", ""),
-                                old_string=tool_params.get("old_string", ""),
-                                new_string=tool_params.get("new_string", ""),
-                                real_workflows_root=_get_workflows_root(),
-                            )
-                    except Exception as pe:
-                        stage_error = str(pe)
-                        logger.warning("Patch proposal failed at staging for %s: %s", tool_name, pe)
+                        from app.verification.verifier_service import verify_staged_proposal
 
-                    if stage_error:
+                        # 1. Stage the proposal before verification or PendingAction creation
+                        try:
+                            _stage_mutating_proposal(sid, tool_name, tool_params)
+                        except Exception as pe:
+                            stage_error = str(pe)
+                            logger.warning("Proposal staging failed for %s: %s", tool_name, pe)
+                            yield AgentEvent(
+                                type=AgentEventType.TOOL_RESULT,
+                                data={
+                                    "tool_name": tool_name,
+                                    "success": False,
+                                    "error": stage_error,
+                                },
+                                timestamp=now(),
+                            ).to_sse()
+                            function_responses.append(
+                                protos.Part(
+                                    function_response=protos.FunctionResponse(
+                                        name=tool_name,
+                                        response={"error": stage_error},
+                                    )
+                                )
+                            )
+                            continue
+
+                        # 2. Run formal verification + blast-radius scoring
+                        try:
+                            async with async_session_factory() as db:
+                                verification = await verify_staged_proposal(
+                                    db=db,
+                                    session_id=sid,
+                                    user_id=uid,
+                                    tool_name=tool_name,
+                                    tool_params=tool_params,
+                                )
+                        except Exception as ve:
+                            logger.exception("Verification pipeline failed for %s", tool_name)
+                            staging_service.cleanup_staging(sid)
+                            err_msg = f"Verification failed unexpectedly: {ve}"
+                            yield AgentEvent(
+                                type=AgentEventType.TOOL_RESULT,
+                                data={
+                                    "tool_name": tool_name,
+                                    "success": False,
+                                    "error": err_msg,
+                                },
+                                timestamp=now(),
+                            ).to_sse()
+                            function_responses.append(
+                                protos.Part(
+                                    function_response=protos.FunctionResponse(
+                                        name=tool_name,
+                                        response={"error": err_msg},
+                                    )
+                                )
+                            )
+                            continue
+
+                        # 3. Evaluate verification result & risk threshold
+                        if (not verification.sat) or (
+                            verification.risk_score >= settings.BLAST_RADIUS_BLOCK_THRESHOLD
+                        ):
+                            cegis_attempts += 1
+                            violations_payload = [
+                                v.model_dump() for v in verification.violations
+                            ]
+
+                            yield AgentEvent(
+                                type=AgentEventType.VERIFICATION_FEEDBACK,
+                                data={
+                                    "sat": verification.sat,
+                                    "attempt": cegis_attempts,
+                                    "max_attempts": settings.CEGIS_MAX_REPAIRS,
+                                    "violations": violations_payload,
+                                    "risk_score": verification.risk_score,
+                                    "risk_tier": verification.risk_tier,
+                                    "repair_targets": verification.repair_targets,
+                                },
+                                timestamp=now(),
+                            ).to_sse()
+
+                            if cegis_attempts <= settings.CEGIS_MAX_REPAIRS:
+                                function_responses.append(
+                                    protos.Part(
+                                        function_response=protos.FunctionResponse(
+                                            name=tool_name,
+                                            response={
+                                                "status": "verification_failed",
+                                                "attempt": cegis_attempts,
+                                                "max_attempts": settings.CEGIS_MAX_REPAIRS,
+                                                "counterexamples": violations_payload,
+                                                "repair_targets": verification.repair_targets,
+                                                "risk_score": verification.risk_score,
+                                                "risk_tier": verification.risk_tier,
+                                                "instructions": (
+                                                    "Repair only the violated constraints and "
+                                                    "preserve unrelated configuration."
+                                                ),
+                                            },
+                                        )
+                                    )
+                                )
+                            else:
+                                attempt_num = cegis_attempts
+                                staging_service.cleanup_staging(sid)
+                                cegis_attempts = 0
+                                function_responses.append(
+                                    protos.Part(
+                                        function_response=protos.FunctionResponse(
+                                            name=tool_name,
+                                            response={
+                                                "status": "verification_rejected",
+                                                "attempt": attempt_num,
+                                                "max_attempts": settings.CEGIS_MAX_REPAIRS,
+                                                "counterexamples": violations_payload,
+                                                "repair_targets": verification.repair_targets,
+                                                "risk_score": verification.risk_score,
+                                                "risk_tier": verification.risk_tier,
+                                                "message": (
+                                                    "Proposal permanently rejected after exhausting "
+                                                    "automated CEGIS repair attempts."
+                                                ),
+                                            },
+                                        )
+                                    )
+                                )
+                            continue
+
+                        # Case B: Verification succeeded (SAT and risk below threshold)
+                        cegis_attempts = 0
                         yield AgentEvent(
-                            type=AgentEventType.TOOL_RESULT,
+                            type=AgentEventType.VERIFICATION_FEEDBACK,
                             data={
-                                "tool_name": tool_name,
-                                "success": False,
-                                "error": stage_error,
+                                "sat": True,
+                                "risk_score": verification.risk_score,
+                                "risk_tier": verification.risk_tier,
+                                "verification_ms": verification.verification_ms,
                             },
                             timestamp=now(),
                         ).to_sse()
+
+                        async with async_session_factory() as db:
+                            action = await approval_service.create_pending_action(
+                                db=db,
+                                session_id=sid,
+                                user_id=uid,
+                                tool_name=tool_name,
+                                tool_params=tool_params,
+                                risk_score=verification.risk_score,
+                                verification_report=verification.verification_report,
+                            )
+                            await db.commit()
+
+                            yield AgentEvent(
+                                type=AgentEventType.APPROVAL_REQUIRED,
+                                data={
+                                    "action_id": str(action.id),
+                                    "tool_name": tool_name,
+                                    "params": tool_params,
+                                    "risk_score": verification.risk_score,
+                                    "risk_tier": verification.risk_tier,
+                                    "sat": True,
+                                    "message": (
+                                        f"The action '{tool_name}' requires approval from a guide or admin. "
+                                        f"Action ID: {action.id}"
+                                    ),
+                                },
+                                timestamp=now(),
+                            ).to_sse()
 
                         function_responses.append(
                             protos.Part(
                                 function_response=protos.FunctionResponse(
                                     name=tool_name,
-                                    response={"error": stage_error},
+                                    response={
+                                        "result": {
+                                            "status": "pending_approval",
+                                            "action_id": str(action.id),
+                                            "risk_score": verification.risk_score,
+                                            "risk_tier": verification.risk_tier,
+                                            "message": (
+                                                "This mutating action passed formal verification and "
+                                                "requires human approval before execution. "
+                                                "The request has been queued."
+                                            ),
+                                        }
+                                    },
                                 )
                             )
                         )
-                        continue
-
-                    # Create a pending action and yield approval_required
-                    async with async_session_factory() as db:
-                        action = await approval_service.create_pending_action(
-                            db=db,
-                            session_id=sid,
-                            user_id=uid,
-                            tool_name=tool_name,
-                            tool_params=tool_params,
-                        )
-                        await db.commit()
-
-                        yield AgentEvent(
-                            type=AgentEventType.APPROVAL_REQUIRED,
-                            data={
-                                "action_id": str(action.id),
-                                "tool_name": tool_name,
-                                "params": tool_params,
-                                "message": (
-                                    f"The action '{tool_name}' requires approval from a guide or admin. "
-                                    f"Action ID: {action.id}"
-                                ),
-                            },
-                            timestamp=now(),
-                        ).to_sse()
-
-                    # Stage proposed content into per-session staging tree for full write tools
-                    try:
-                        from app.services import staging_service
-                        if tool_name == "terraform_write_file":
-                            from app.mcp_servers.terraform_server import _get_iac_root
-                            staging_service.stage_terraform_file(
+                    else:
+                        # Non-workspace mutating tools queue HITL approval directly
+                        async with async_session_factory() as db:
+                            action = await approval_service.create_pending_action(
+                                db=db,
                                 session_id=sid,
-                                file_path=tool_params.get("file_path", ""),
-                                content=tool_params.get("content", ""),
-                                real_iac_root=_get_iac_root(),
+                                user_id=uid,
+                                tool_name=tool_name,
+                                tool_params=tool_params,
                             )
-                        elif tool_name == "workflow_write":
-                            from app.mcp_servers.workflow_server import _get_workflows_root
-                            staging_service.stage_workflow_file(
-                                session_id=sid,
-                                workflow_name=tool_params.get("workflow_name", ""),
-                                content=tool_params.get("content", ""),
-                                real_workflows_root=_get_workflows_root(),
-                            )
-                    except Exception as se:
-                        logger.warning("Failed to stage %s for session %s: %s", tool_name, sid, se)
+                            await db.commit()
 
-                    # Feed back a "pending" result to Gemini so it can continue reasoning
-                    function_responses.append(
-                        protos.Part(
-                            function_response=protos.FunctionResponse(
-                                name=tool_name,
-                                response={
-                                    "result": {
-                                        "status": "pending_approval",
-                                        "action_id": str(action.id),
-                                        "message": "This mutating action requires human approval before execution. The request has been queued.",
-                                    }
+                            yield AgentEvent(
+                                type=AgentEventType.APPROVAL_REQUIRED,
+                                data={
+                                    "action_id": str(action.id),
+                                    "tool_name": tool_name,
+                                    "params": tool_params,
+                                    "message": (
+                                        f"The action '{tool_name}' requires approval from a guide or admin. "
+                                        f"Action ID: {action.id}"
+                                    ),
                                 },
+                                timestamp=now(),
+                            ).to_sse()
+
+                        function_responses.append(
+                            protos.Part(
+                                function_response=protos.FunctionResponse(
+                                    name=tool_name,
+                                    response={
+                                        "result": {
+                                            "status": "pending_approval",
+                                            "action_id": str(action.id),
+                                            "message": "This mutating action requires human approval before execution. The request has been queued.",
+                                        }
+                                    },
+                                )
                             )
                         )
-                    )
                 else:
                     # Read-only tool: execute immediately with session and user context
                     ctx = {
@@ -559,10 +775,6 @@ async def run_agent_stream(
 
                     # Yield: tool_result event using UI limit (UI_RESULT_MAX_CHARS)
                     ui_result = compact_for_ui(tool_name, raw_result)
-                    # Read-only tool: execute immediately
-                    if tool_name == "catalog_list_projects":
-                        tool_params["user_id"] = str(uid)
-                    result = await registry.dispatch(tool_name, tool_params)
 
                     # Yield: tool_result event
                     yield AgentEvent(
