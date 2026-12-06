@@ -4,6 +4,7 @@ Supports both PostgreSQL (asyncpg) and SQLite (aiosqlite).
 Provides a dependency-injectable async session for FastAPI routes.
 """
 
+from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from app.core.config import settings
@@ -53,10 +54,24 @@ async def get_db():
             await session.close()
 
 
+def _ensure_pending_action_columns(sync_conn) -> None:
+    """Backfill nullable verification columns on existing pending_actions tables."""
+    inspector = inspect(sync_conn)
+    if not inspector.has_table("pending_actions"):
+        return
+
+    existing_cols = {col["name"] for col in inspector.get_columns("pending_actions")}
+    if "risk_score" not in existing_cols:
+        sync_conn.execute(text("ALTER TABLE pending_actions ADD COLUMN risk_score FLOAT"))
+    if "verification_report" not in existing_cols:
+        sync_conn.execute(text("ALTER TABLE pending_actions ADD COLUMN verification_report JSON"))
+
+
 async def init_db():
-    """Create all tables defined in the ORM models."""
+    """Create all tables defined in the ORM models and apply compatible column backfills."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(_ensure_pending_action_columns)
 
 
 async def close_db():

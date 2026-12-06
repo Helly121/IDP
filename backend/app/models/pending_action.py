@@ -1,4 +1,4 @@
-﻿"""
+"""
 PendingAction ORM model — Tracks mutating tool calls awaiting HITL approval.
 
 When the AI agent wants to perform a mutating action (create repo, apply manifest, etc.),
@@ -10,7 +10,7 @@ import uuid
 import enum
 from datetime import datetime, timezone
 
-from sqlalchemy import String, ForeignKey, DateTime, Uuid, JSON
+from sqlalchemy import String, Float, ForeignKey, DateTime, Uuid, JSON
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.core.database import Base
@@ -49,6 +49,8 @@ class PendingAction(Base):
     )
     rejection_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    risk_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    verification_report: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )

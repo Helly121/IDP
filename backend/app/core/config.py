@@ -3,9 +3,28 @@ Application configuration loaded from environment variables.
 Uses pydantic-settings for type-safe, validated configuration.
 """
 
+from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import List
 import json
+
+
+def resolve_dir_with_fallback(configured_dir: str, *fallback_parts: str) -> Path:
+    """Resolve a configured directory path, falling back to local repo paths for dev/test."""
+    configured = Path(configured_dir).resolve()
+    if configured.exists() and configured.is_dir():
+        return configured
+
+    cwd = Path.cwd().resolve()
+    for candidate in (
+        cwd.joinpath(*fallback_parts),
+        cwd.parent.joinpath(*fallback_parts),
+    ):
+        resolved = candidate.resolve()
+        if resolved.exists() and resolved.is_dir():
+            return resolved
+
+    return configured
 
 
 class Settings(BaseSettings):
@@ -53,9 +72,19 @@ class Settings(BaseSettings):
     # ── MCP Configuration ──────────────────────────────────
     MCP_CONFIG_PATH: str = "../mcp_config.json"
 
-    # ── IaC & CI/CD MCP Paths ──────────────────────────────
+    # ── IaC, K8s & CI/CD MCP Paths ─────────────────────────
     IAC_DIR: str = "/app/iac"
     WORKFLOWS_DIR: str = "/app/.github/workflows"
+    K8S_DIR: str = "/app/k8s"
+
+    # ── Formal Verification & Blast Radius ─────────────────
+    CEGIS_MAX_REPAIRS: int = 2
+    BLAST_RADIUS_GAMMA: float = 0.65
+    BLAST_RADIUS_BLOCK_THRESHOLD: float = 90.0
+
+    def resolve_k8s_dir(self) -> Path:
+        """Resolve the Kubernetes manifests directory with local repo fallbacks."""
+        return resolve_dir_with_fallback(self.K8S_DIR, "k8s")
 
     # ── Staging Workspace ──────────────────────────────────
     STAGING_ROOT: str = "./staging"
