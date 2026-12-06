@@ -21,7 +21,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from app.core.config import settings
+from app.core.config import resolve_dir_with_fallback, settings
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +120,19 @@ def has_staged_workflows(session_id: str | uuid.UUID | None) -> bool:
     return any(wf_staged.iterdir())
 
 
+def has_staged_k8s(session_id: str | uuid.UUID | None) -> bool:
+    """Check if the session has staged Kubernetes manifest files."""
+    if not session_id:
+        return False
+    k8s_staged = get_session_dir(session_id) / "k8s"
+    if not k8s_staged.exists():
+        return False
+    if _is_expired(get_session_dir(session_id)):
+        cleanup_staging(session_id)
+        return False
+    return any(k8s_staged.iterdir())
+
+
 def get_staged_iac_root(session_id: str | uuid.UUID | None) -> Path | None:
     """Return the path to the staged iac/ root directory if it exists."""
     if not session_id or not has_staged_terraform(session_id):
@@ -132,6 +145,50 @@ def get_staged_workflows_root(session_id: str | uuid.UUID | None) -> Path | None
     if not session_id or not has_staged_workflows(session_id):
         return None
     return (get_session_dir(session_id) / ".github" / "workflows").resolve()
+
+
+def get_staged_k8s_root(session_id: str | uuid.UUID | None) -> Path | None:
+    """Return the path to the staged k8s/ root directory if it exists."""
+    if not session_id or not has_staged_k8s(session_id):
+        return None
+    return (get_session_dir(session_id) / "k8s").resolve()
+
+
+def resolve_effective_roots(
+    session_id: str | uuid.UUID | None = None,
+    real_iac_root: Path | None = None,
+    real_workflows_root: Path | None = None,
+    real_k8s_root: Path | None = None,
+) -> dict[str, dict[str, Path]]:
+    """
+    Resolve both baseline and effective (staged-overlaid) filesystem roots
+    for iac/, .github/workflows/, and k8s/.
+    """
+    base_iac = (
+        real_iac_root or resolve_dir_with_fallback(settings.IAC_DIR, "iac")
+    ).resolve()
+    base_workflows = (
+        real_workflows_root
+        or resolve_dir_with_fallback(settings.WORKFLOWS_DIR, ".github", "workflows")
+    ).resolve()
+    base_k8s = (real_k8s_root or settings.resolve_k8s_dir()).resolve()
+
+    staged_iac = get_staged_iac_root(session_id) if session_id else None
+    staged_workflows = get_staged_workflows_root(session_id) if session_id else None
+    staged_k8s = get_staged_k8s_root(session_id) if session_id else None
+
+    return {
+        "baseline": {
+            "iac": base_iac,
+            "workflows": base_workflows,
+            "k8s": base_k8s,
+        },
+        "staged": {
+            "iac": (staged_iac or base_iac).resolve(),
+            "workflows": (staged_workflows or base_workflows).resolve(),
+            "k8s": (staged_k8s or base_k8s).resolve(),
+        },
+    }
 
 
 def stage_terraform_file(
@@ -373,3 +430,80 @@ def stage_workflow_patch(
 
     logger.info("Staged workflow patch on '%s' in session %s", clean_name, session_id)
     return target
+
+
+def stage_k8s_manifest(
+    session_id: str | uuid.UUID,
+    manifest_path: str,
+    content: str,
+    real_k8s_root: Path | None = None,
+) -> Path:
+    """
+    Stage a proposed Kubernetes manifest (e.g. from k8s_apply_manifest) in the
+    session's staging workspace under k8s/.
+    """
+    session_dir = get_session_dir(session_id)
+    staged_k8s = session_dir / "k8s"
+    base_k8s = real_k8s_root if real_k8s_root is not None else settings.resolve_k8s_dir()
+
+    if not staged_k8s.exists():
+        session_dir.mkdir(parents=True, exist_ok=True)
+        if base_k8s and base_k8s.exists() and base_k8s.is_dir():
+            shutil.copytree(base_k8s, staged_k8s)
+            logger.info("Cloned base k8s tree into staging workspace for session %s", session_id)
+        else:
+            staged_k8s.mkdir(parents=True, exist_ok=True)
+
+    clean_rel = manifest_path.strip().lstrip("/\\")
+    if not clean_rel:
+        raise ValueError("manifest_path must not be empty")
+
+    target = (staged_k8s / clean_rel).resolve()
+    try:
+        target.relative_to(staged_k8s.resolve())
+    except ValueError:
+        raise PermissionError(
+            f"Access denied: Path '{manifest_path}' escapes staging workspace '{staged_k8s}'"
+        )
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+
+    try:
+        os.utime(session_dir, None)
+    except OSError:
+        pass
+
+    logger.info("Staged K8s manifest '%s' in session %s", manifest_path, session_id)
+    return target
+
+
+def read_staged_k8s_manifest(
+    session_id: str | uuid.UUID | None,
+    manifest_path: str,
+    real_k8s_root: Path | None = None,
+) -> str:
+    """
+    Read a Kubernetes manifest from the session's staged k8s/ tree if present,
+    falling back to the baseline k8s/ directory.
+    """
+    clean_rel = manifest_path.strip().lstrip("/\\")
+    if not clean_rel:
+        raise ValueError("manifest_path must not be empty")
+
+    staged_root = get_staged_k8s_root(session_id) if session_id else None
+    base_k8s = (real_k8s_root or settings.resolve_k8s_dir()).resolve()
+    active_root = staged_root if staged_root is not None else base_k8s
+
+    target = (active_root / clean_rel).resolve()
+    try:
+        target.relative_to(active_root)
+    except ValueError:
+        raise PermissionError(
+            f"Access denied: Path '{manifest_path}' escapes k8s root '{active_root}'"
+        )
+
+    if not target.exists() or not target.is_file():
+        raise FileNotFoundError(f"Kubernetes manifest not found: '{manifest_path}'")
+
+    return target.read_text(encoding="utf-8")
