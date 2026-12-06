@@ -13,6 +13,7 @@ from app.verification.models import (
     VerificationResult,
 )
 from app.verification.graph_builder import UMIGBuilder, compute_graph_delta
+from app.verification.smt_verifier import SymbolicPolicyVerifier
 
 __all__ = [
     "AttributeDiff",
@@ -22,6 +23,7 @@ __all__ = [
     "EdgeType",
     "GraphDelta",
     "NodeType",
+    "SymbolicPolicyVerifier",
     "UMIGBuilder",
     "VerificationResult",
     "compute_graph_delta",

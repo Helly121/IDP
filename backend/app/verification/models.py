@@ -99,8 +99,12 @@ class CounterexampleWitness(BaseModel):
     """Concrete counterexample witness emitted when a formal invariant fails."""
 
     property_name: str
+    rule_id: str | None = None
     message: str
     node_id: str | None = None
+    file: str | None = None
+    expected_bound: Any = None
+    actual_value: Any = None
     violating_values: dict[str, Any] = Field(default_factory=dict)
     remediation_hint: str | None = None
 

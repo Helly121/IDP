@@ -159,10 +159,14 @@ def _extract_container_specs(doc: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(spec, dict):
         return {
             "container_ports": [],
+            "container_port_names": [],
             "resource_limits": {},
             "resource_requests": {},
             "security_context": {},
             "secret_refs": [],
+            "host_network": False,
+            "has_containers": False,
+            "container_names": [],
         }
 
     # PodSpec lives at spec.template.spec for Deployment/StatefulSet/DaemonSet/Job,
@@ -182,21 +186,27 @@ def _extract_container_specs(doc: dict[str, Any]) -> dict[str, Any]:
     )
 
     ports: set[int] = set()
+    port_names: set[str] = set()
     limits: dict[str, dict[str, Any]] = {}
     requests: dict[str, dict[str, Any]] = {}
     container_sec: dict[str, dict[str, Any]] = {}
     secret_refs: set[str] = set()
+    container_names: list[str] = []
 
     for container in containers:
         if not isinstance(container, dict):
             continue
         cname = str(container.get("name", "default"))
+        container_names.append(cname)
 
         for port_entry in container.get("ports") or []:
-            if isinstance(port_entry, dict) and "containerPort" in port_entry:
-                cport = _to_int_if_numeric(port_entry["containerPort"])
-                if isinstance(cport, int):
-                    ports.add(cport)
+            if isinstance(port_entry, dict):
+                if "containerPort" in port_entry:
+                    cport = _to_int_if_numeric(port_entry["containerPort"])
+                    if isinstance(cport, int):
+                        ports.add(cport)
+                if port_entry.get("name"):
+                    port_names.add(str(port_entry["name"]))
 
         res = container.get("resources") or {}
         if isinstance(res, dict):
@@ -237,10 +247,14 @@ def _extract_container_specs(doc: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "container_ports": sorted(ports),
+        "container_port_names": sorted(port_names),
         "resource_limits": dict(sorted(limits.items())),
         "resource_requests": dict(sorted(requests.items())),
         "security_context": security_context,
         "secret_refs": sorted(secret_refs),
+        "host_network": bool(pod_spec.get("hostNetwork", False)),
+        "has_containers": len(container_names) > 0,
+        "container_names": container_names,
     }
 
 
