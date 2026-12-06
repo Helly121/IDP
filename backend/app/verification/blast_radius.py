@@ -127,6 +127,21 @@ def _tier_factor(node_id: str, attrs: dict[str, Any]) -> float:
     return 1.1
 
 
+def _extract_meaningful_attrs(op: str, attrs: dict[str, Any]) -> list[str]:
+    """Extract sensitivity-relevant attribute names for ADD/DELETE without inflating benign defaults."""
+    if not isinstance(attrs, dict):
+        return []
+    relevant: list[str] = []
+    for k, v in sorted(attrs.items()):
+        if k in ("host_network", "privileged") and not v:
+            continue
+        if k == "security_context" and not v:
+            continue
+        if k == "secrets" and not v:
+            continue
+        if k in SECURITY_SENSITIVE_ATTRIBUTES or k in CAPACITY_SENSITIVE_ATTRIBUTES:
+            relevant.append(k)
+    return relevant
 def _attribute_sensitivity_factor(changed_attrs: list[str]) -> float:
     """Compute sensitivity boost from changed security and capacity attributes."""
     if not changed_attrs:
@@ -217,13 +232,13 @@ def compute_blast_radius(
     changed_specs: list[tuple[str, str, list[str]]] = []
     for nid in sorted(delta.removed_nodes.keys()):
         attrs = delta.removed_nodes[nid]
-        changed_specs.append((nid, "DELETE", sorted(attrs.keys()) if isinstance(attrs, dict) else []))
+        changed_specs.append((nid, "DELETE", _extract_meaningful_attrs("DELETE", attrs)))
     for nid in sorted(delta.modified_nodes.keys()):
         diffs = delta.modified_nodes[nid]
         changed_specs.append((nid, "MODIFY", sorted(d.attribute for d in diffs)))
     for nid in sorted(delta.added_nodes.keys()):
         attrs = delta.added_nodes[nid]
-        changed_specs.append((nid, "ADD", sorted(attrs.keys()) if isinstance(attrs, dict) else []))
+        changed_specs.append((nid, "ADD", _extract_meaningful_attrs("ADD", attrs)))
 
     # Also include endpoints of added/removed/modified edges if node itself wasn't listed
     for edge_entry, op in (

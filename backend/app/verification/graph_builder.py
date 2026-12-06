@@ -14,6 +14,8 @@ And computes structural deltas between baseline and staged graphs:
 
 from __future__ import annotations
 
+from functools import lru_cache
+import io
 import logging
 import re
 from pathlib import Path
@@ -54,6 +56,13 @@ _WORKLOAD_KINDS = {
 
 
 # ── Normalization Helpers ─────────────────────────────────────────
+
+@lru_cache(maxsize=256)
+def _parse_hcl_text_cached(raw_text: str) -> Any:
+    """Deterministic content-addressed HCL2 parser cache for unchanged .tf files."""
+    raw_ast = hcl2.load(io.StringIO(raw_text))
+    return _unquote_hcl(raw_ast)
+
 
 def _unquote_hcl(value: Any) -> Any:
     """Strip outer double quotes emitted by python-hcl2 v8+ and remove AST metadata keys."""
@@ -333,13 +342,12 @@ class UMIGBuilder:
             rel_dir = rel_path.parent.as_posix()
 
             try:
-                with tf_file.open("r", encoding="utf-8") as fh:
-                    raw_ast = hcl2.load(fh)
+                raw_text = tf_file.read_text(encoding="utf-8")
+                ast = _parse_hcl_text_cached(raw_text)
             except Exception as exc:
                 logger.warning("Failed to parse Terraform file %s: %s", rel_posix, exc)
                 continue
 
-            ast = _unquote_hcl(raw_ast)
             if not isinstance(ast, dict):
                 continue
 
