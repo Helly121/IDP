@@ -25,6 +25,8 @@ async def create_pending_action(
     user_id: uuid.UUID,
     tool_name: str,
     tool_params: dict,
+    risk_score: float | None = None,
+    verification_report: dict | None = None,
 ) -> PendingAction:
     """Create a new pending action record for a mutating tool call."""
     action = PendingAction(
@@ -33,6 +35,8 @@ async def create_pending_action(
         tool_name=tool_name,
         tool_params=tool_params,
         status=ActionStatus.PENDING,
+        risk_score=risk_score,
+        verification_report=verification_report,
     )
     db.add(action)
     await db.flush()

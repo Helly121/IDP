@@ -1,4 +1,4 @@
-﻿# Academic Internal Developer Platform (IDP)
+# Academic Internal Developer Platform (IDP)
 
 A self-service Internal Developer Platform tailored for academic environments that automates end-to-end cloud infrastructure provisioning.
 
@@ -225,6 +225,15 @@ All outputs from `terraform_plan`, `terraform_validate`, `terraform_init`, and `
 - **Local State (Academic Default)**: In local development and initial testing, Terraform uses local state files (`terraform.tfstate`) to maintain zero cloud costs.
 - **CI/CD Ephemeral Runner Limitation**: When running `terraform apply` on GitHub Actions without a remote backend, state is not persisted between runner executions.
 - **Persistent Production State**: For persistent multi-environment deployments, uncomment the `backend "s3"` (or GCS / Terraform Cloud) block in `iac/environments/dev/main.tf` and provide backend credentials via the `TF_BACKEND_CONFIG` environment secret.
+
+### 4. PostgreSQL Schema Upgrades (Existing Volumes)
+When upgrading an existing PostgreSQL volume (`pgdata`) to include the `pending_actions` verification metadata columns (`risk_score`, `verification_report`), see [docs/database_migrations.md](docs/database_migrations.md) or run:
+
+```sql
+ALTER TABLE pending_actions
+    ADD COLUMN IF NOT EXISTS risk_score DOUBLE PRECISION,
+    ADD COLUMN IF NOT EXISTS verification_report JSON;
+```
 
 ## License
 

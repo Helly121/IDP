@@ -29,6 +29,7 @@ class AgentEventType(str, Enum):
     TOOL_CALL = "tool_call"
     TOOL_RESULT = "tool_result"
     APPROVAL_REQUIRED = "approval_required"
+    VERIFICATION_FEEDBACK = "verification_feedback"
     FINAL_RESPONSE = "final_response"
     ERROR = "error"
 
@@ -63,6 +64,8 @@ class PendingActionResponse(BaseModel):
     reviewed_by: UUID | None = None
     reviewed_at: datetime | None = None
     result: dict[str, Any] | None = None
+    risk_score: float | None = None
+    verification_report: dict[str, Any] | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
