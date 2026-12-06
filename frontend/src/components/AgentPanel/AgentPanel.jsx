@@ -1,4 +1,4 @@
-﻿/**
+/**
  * AgentPanel — Live AI DevOps mentor with SSE streaming.
  *
  * Connects to POST /api/v1/agent/run and renders the multi-step
@@ -8,16 +8,27 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import api from '../../api/client';
+import {
+  formatVerificationHeadline,
+  normalizeViolation,
+} from '../../utils/verificationHelpers';
 import './AgentPanel.css';
 
 const EVENT_ICONS = {
   thinking: '🧠',
   tool_call: '🔧',
   tool_result: '📊',
+  verification_feedback: '🛡️',
   approval_required: '⏳',
   final_response: '✅',
   error: '❌',
 };
+
+function formatBoundValue(val) {
+  if (val === null || val === undefined) return '—';
+  if (typeof val === 'object') return JSON.stringify(val);
+  return String(val);
+}
 
 function AgentMessage({ event }) {
   const { type, data } = event;
@@ -75,6 +86,84 @@ function AgentMessage({ event }) {
     );
   }
 
+  if (type === 'verification_feedback') {
+    const safeData = data && typeof data === 'object' ? data : {};
+    const passed = safeData.sat === true;
+    const headline = formatVerificationHeadline(safeData);
+    const violations = Array.isArray(safeData.violations)
+      ? safeData.violations.map(normalizeViolation)
+      : [];
+
+    return (
+      <div
+        className={`agent-msg agent-msg-verification ${passed ? 'verification-pass' : 'verification-fail'}`}
+      >
+        <span className="agent-msg-icon">{EVENT_ICONS.verification_feedback}</span>
+        <div className="agent-msg-body">
+          <span className="agent-msg-label">
+            {passed ? 'Formal Verification Passed' : 'Formal Verification Counterexample'}
+          </span>
+          <p className="verification-headline">{headline}</p>
+
+          {passed ? (
+            typeof safeData.verification_ms === 'number' && (
+              <span className="verification-meta-note">
+                Verified in {safeData.verification_ms} ms
+              </span>
+            )
+          ) : (
+            <>
+              <div className="verification-fail-meta">
+                <span>{violations.length} violation(s) detected</span>
+                {typeof safeData.risk_score === 'number' && (
+                  <span>Risk: {Math.round(safeData.risk_score * 100) / 100}/100</span>
+                )}
+              </div>
+              <button className="btn-expand" onClick={() => setExpanded(!expanded)}>
+                {expanded
+                  ? 'Hide violations ▲'
+                  : `Show violations (${violations.length}) ▼`}
+              </button>
+              {expanded && (
+                violations.length === 0 ? (
+                  <p className="verification-empty-violations">
+                    No individual counterexample details provided.
+                  </p>
+                ) : (
+                  <ul className="verification-violations-list">
+                    {violations.map((v, idx) => (
+                      <li key={idx} className="verification-violation-item">
+                        <div className="violation-title-row">
+                          <code>{v.ruleId}</code>
+                          {v.file && <span className="violation-file">{v.file}</span>}
+                        </div>
+                        <p>{v.message}</p>
+                        <div className="violation-detail-grid">
+                          {v.nodeId && (
+                            <span>Node: <code>{v.nodeId}</code></span>
+                          )}
+                          {v.expectedBound !== null && (
+                            <span>Expected: <code>{formatBoundValue(v.expectedBound)}</code></span>
+                          )}
+                          {v.actualValue !== null && (
+                            <span>Actual: <code>{formatBoundValue(v.actualValue)}</code></span>
+                          )}
+                        </div>
+                        {v.remediationHint && (
+                          <p className="violation-repair-hint">Hint: {v.remediationHint}</p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (type === 'approval_required') {
     return (
       <div className="agent-msg agent-msg-approval">
@@ -85,6 +174,12 @@ function AgentMessage({ event }) {
           <div className="approval-details">
             <code>{data.tool_name}</code>
             <span className="approval-id">ID: {data.action_id?.slice(0, 8)}...</span>
+            {typeof data.risk_score === 'number' && (
+              <span className="approval-risk-pill">
+                Risk: {Math.round(data.risk_score * 100) / 100}/100
+                {data.risk_tier ? ` (${data.risk_tier})` : ''}
+              </span>
+            )}
           </div>
           <p className="approval-hint">A guide or admin must approve this action in the Approvals Dashboard.</p>
         </div>

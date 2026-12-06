@@ -1,4 +1,4 @@
-﻿/* ======================================================
+/* ======================================================
    AgentPanel — Floating AI DevOps Mentor Chat Panel
    Dark glassmorphism theme matching the existing design
    ====================================================== */
@@ -387,6 +387,118 @@
   color: #94a3b8 !important;
   font-style: italic;
   margin-top: 8px !important;
+}
+
+.approval-risk-pill {
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+  border: 1px solid rgba(251, 191, 36, 0.25);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+/* Verification feedback (CEGIS) */
+.agent-msg-verification {
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.agent-msg-verification.verification-pass {
+  background: rgba(16, 185, 129, 0.08);
+  border: 1px solid rgba(16, 185, 129, 0.25);
+}
+
+.agent-msg-verification.verification-pass .agent-msg-label {
+  color: #34d399;
+}
+
+.agent-msg-verification.verification-fail {
+  background: rgba(245, 158, 11, 0.08);
+  border: 1px solid rgba(245, 158, 11, 0.28);
+}
+
+.agent-msg-verification.verification-fail .agent-msg-label {
+  color: #fbbf24;
+}
+
+.verification-headline {
+  font-weight: 600;
+  color: #f1f5f9 !important;
+}
+
+.verification-meta-note {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: #6ee7b7;
+}
+
+.verification-fail-meta {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+  font-size: 0.74rem;
+  color: #cbd5e1;
+}
+
+.verification-empty-violations {
+  margin-top: 6px !important;
+  font-size: 0.75rem !important;
+  color: #94a3b8 !important;
+  font-style: italic;
+}
+
+.verification-violations-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.verification-violation-item {
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(239, 68, 68, 0.22);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.76rem;
+}
+
+.violation-title-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.violation-title-row code {
+  color: #fca5a5;
+  font-weight: 600;
+}
+
+.violation-file {
+  color: #94a3b8;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.7rem;
+}
+
+.violation-detail-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+
+.violation-repair-hint {
+  margin-top: 4px !important;
+  font-size: 0.73rem !important;
+  color: #6ee7b7 !important;
 }
 
 /* Final response */
