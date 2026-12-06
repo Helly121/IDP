@@ -12,6 +12,11 @@ from app.verification.models import (
     NodeType,
     VerificationResult,
 )
+from app.verification.blast_radius import (
+    build_union_graph,
+    classify_risk_tier,
+    compute_blast_radius,
+)
 from app.verification.graph_builder import UMIGBuilder, compute_graph_delta
 from app.verification.smt_verifier import SymbolicPolicyVerifier
 
@@ -26,5 +31,8 @@ __all__ = [
     "SymbolicPolicyVerifier",
     "UMIGBuilder",
     "VerificationResult",
+    "build_union_graph",
+    "classify_risk_tier",
+    "compute_blast_radius",
     "compute_graph_delta",
 ]

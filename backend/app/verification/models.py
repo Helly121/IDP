@@ -114,9 +114,15 @@ class BlastRadiusReport(BaseModel):
 
     risk_score: float = 0.0
     risk_tier: str = "LOW"
-    impact_paths: list[list[str]] = Field(default_factory=list)
+    total_impact: float = 0.0
+    impacted_nodes: list[dict[str, Any]] = Field(default_factory=list)
     affected_nodes: list[str] = Field(default_factory=list)
+    impact_paths: list[Any] = Field(default_factory=list)
+    iterations: int = 0
+    converged: bool = True
     blocked: bool = False
+    summary: str = "No infrastructure changes detected."
+    breakdown: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class VerificationResult(BaseModel):
