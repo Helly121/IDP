@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
@@ -135,6 +135,14 @@ class BlastRadiusReport:
     affected_nodes: list[str] = field(default_factory=list)
     affected_edges: list[dict[str, Any]] = field(default_factory=list)
     risk_score: float = 0.0
+    risk_tier: str = "LOW"
+    total_impact: float = 0.0
+    impacted_nodes: list[dict[str, Any]] = field(default_factory=list)
+    impact_paths: list[dict[str, Any]] = field(default_factory=list)
+    iterations: int = 0
+    converged: bool = True
+    blocked: bool = False
+    summary: str = "No infrastructure changes detected."
     details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -143,5 +151,13 @@ class BlastRadiusReport:
             "affected_nodes": self.affected_nodes,
             "affected_edges": self.affected_edges,
             "risk_score": self.risk_score,
+            "risk_tier": self.risk_tier,
+            "total_impact": self.total_impact,
+            "impacted_nodes": self.impacted_nodes,
+            "impact_paths": self.impact_paths,
+            "iterations": self.iterations,
+            "converged": self.converged,
+            "blocked": self.blocked,
+            "summary": self.summary,
             "details": self.details,
         }
