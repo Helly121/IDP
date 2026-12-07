@@ -23,6 +23,7 @@ from typing import Any
 from app.core.config import settings
 from app.core.database import async_session_factory
 from app.models.project import Project
+from app.models.user import User
 from app.mcp_servers.registry import registry
 from app.schemas.agent import AgentEvent, AgentEventType
 from app.services import approval_service
@@ -225,6 +226,7 @@ async def run_agent_stream(
         target_project_id = uuid.UUID(project_id) if project_id else None
         async with async_session_factory() as db:
             projects = await project_service.list_projects(db, uid)
+            current_user = await db.get(User, uid)
     except (ValueError, TypeError):
         yield AgentEvent(
             type=AgentEventType.ERROR,
@@ -461,9 +463,42 @@ async def run_agent_stream(
                                 new_string=tool_params.get("new_string", ""),
                                 real_workflows_root=_get_workflows_root(),
                             )
+                        elif tool_name == "k8s_apply_manifest":
+                            import hashlib
+
+                            manifest = tool_params.get("manifest_yaml", "")
+                            manifest_hash = hashlib.sha256(
+                                manifest.encode("utf-8")
+                            ).hexdigest()[:12]
+                            staging_service.stage_k8s_file(
+                                session_id=sid,
+                                file_path=f"manifests/{manifest_hash}.yaml",
+                                content=manifest,
+                                real_k8s_root=settings.resolve_k8s_dir(),
+                            )
+                        elif tool_name == "terraform_write_file":
+                            from app.mcp_servers.terraform_server import _get_iac_root
+                            staging_service.stage_terraform_file(
+                                session_id=sid,
+                                file_path=tool_params.get("file_path", ""),
+                                content=tool_params.get("content", ""),
+                                real_iac_root=_get_iac_root(),
+                            )
+                        elif tool_name == "workflow_write":
+                            from app.mcp_servers.workflow_server import _get_workflows_root
+                            staging_service.stage_workflow_file(
+                                session_id=sid,
+                                workflow_name=tool_params.get("workflow_name", ""),
+                                content=tool_params.get("content", ""),
+                                real_workflows_root=_get_workflows_root(),
+                            )
                     except Exception as pe:
                         stage_error = str(pe)
-                        logger.warning("Patch proposal failed at staging for %s: %s", tool_name, pe)
+                        logger.warning(
+                            "Failed to stage proposal for %s: %s",
+                            tool_name,
+                            pe,
+                        )
 
                     if stage_error:
                         yield AgentEvent(
@@ -486,6 +521,77 @@ async def run_agent_stream(
                         )
                         continue
 
+                    # Compile the original and staged infrastructure graphs.
+                    verification_report = None
+                    try:
+                        from app.verification.graph_builder import (
+                            build_infrastructure_graph,
+                            compute_graph_delta,
+                        )
+
+                        roots = staging_service.resolve_effective_roots(sid)
+                        tenant_context = {
+                            "users": [current_user] if current_user else [],
+                            "projects": projects,
+                            "deployments": [
+                                deployment
+                                for project in projects
+                                for deployment in project.deployments
+                            ],
+                        }
+
+                        base_graph = build_infrastructure_graph(
+                            **roots["baseline"],
+                            **tenant_context,
+                        )
+                        staged_graph = build_infrastructure_graph(
+                            **roots["staged"],
+                            **tenant_context,
+                        )
+                        parse_errors = (
+                            base_graph.graph.get("parse_errors", [])
+                            + staged_graph.graph.get("parse_errors", [])
+                        )
+                        if parse_errors:
+                            raise ValueError(
+                                f"Graph compilation reported parse errors: "
+                                f"{parse_errors}"
+                            )
+                        graph_delta = compute_graph_delta(
+                            base_graph,
+                            staged_graph,
+                        )
+                        verification_report = {
+                            "compiler": base_graph.graph["compiler"],
+                            "version": base_graph.graph["version"],
+                            "is_empty": graph_delta.is_empty,
+                            **graph_delta.to_dict(),
+                        }
+                    except Exception as ve:
+                        logger.exception(
+                            "Graph verification failed for %s",
+                            tool_name,
+                        )
+                        verification_error = f"Graph verification failed: {ve}"
+                        yield AgentEvent(
+                            type=AgentEventType.TOOL_RESULT,
+                            data={
+                                "tool_name": tool_name,
+                                "success": False,
+                                "error": verification_error,
+                            },
+                            timestamp=now(),
+                        ).to_sse()
+                        function_responses.append(
+                            protos.Part(
+                                function_response=protos.FunctionResponse(
+                                    name=tool_name,
+                                    response={"error": verification_error},
+                                )
+                            )
+                        )
+                        continue
+
                     # Create a pending action and yield approval_required
                     async with async_session_factory() as db:
                         action = await approval_service.create_pending_action(
@@ -494,6 +600,7 @@ async def run_agent_stream(
                             user_id=uid,
                             tool_name=tool_name,
                             tool_params=tool_params,
+                            verification_report=verification_report,
                         )
                         await db.commit()
 
@@ -510,28 +617,6 @@ async def run_agent_stream(
                             },
                             timestamp=now(),
                         ).to_sse()
-
-                    # Stage proposed content into per-session staging tree for full write tools
-                    try:
-                        from app.services import staging_service
-                        if tool_name == "terraform_write_file":
-                            from app.mcp_servers.terraform_server import _get_iac_root
-                            staging_service.stage_terraform_file(
-                                session_id=sid,
-                                file_path=tool_params.get("file_path", ""),
-                                content=tool_params.get("content", ""),
-                                real_iac_root=_get_iac_root(),
-                            )
-                        elif tool_name == "workflow_write":
-                            from app.mcp_servers.workflow_server import _get_workflows_root
-                            staging_service.stage_workflow_file(
-                                session_id=sid,
-                                workflow_name=tool_params.get("workflow_name", ""),
-                                content=tool_params.get("content", ""),
-                                real_workflows_root=_get_workflows_root(),
-                            )
-                    except Exception as se:
-                        logger.warning("Failed to stage %s for session %s: %s", tool_name, sid, se)
 
                     # Feed back a "pending" result to Gemini so it can continue reasoning
                     function_responses.append(
