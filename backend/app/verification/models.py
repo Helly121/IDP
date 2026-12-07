@@ -100,15 +100,29 @@ class VerificationResult:
     checks: dict[str, bool] = field(default_factory=dict)
     counterexamples: list[CounterexampleWitness] = field(default_factory=list)
     details: dict[str, Any] = field(default_factory=dict)
+    verification_ms: float = 0.0
+
+    @property
+    def sat(self) -> bool:
+        """Expose the SMT result while retaining the legacy ``passed`` field."""
+        return self.passed
+
+    @property
+    def violations(self) -> list[CounterexampleWitness]:
+        """Expose counterexamples using the formal-verification API name."""
+        return self.counterexamples
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "passed": self.passed,
+            "sat": self.sat,
             "summary": self.summary,
             "checks": self.checks,
             "counterexamples": [
                 witness.to_dict() for witness in self.counterexamples
             ],
+            "violations": [witness.to_dict() for witness in self.violations],
+            "verification_ms": self.verification_ms,
             "details": self.details,
         }
 

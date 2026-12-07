@@ -227,6 +227,9 @@ async def run_agent_stream(
         async with async_session_factory() as db:
             projects = await project_service.list_projects(db, uid)
             current_user = await db.get(User, uid)
+            approved_replica_escalation = (
+                await approval_service.get_approved_replica_escalation(db, uid)
+            )
     except (ValueError, TypeError):
         yield AgentEvent(
             type=AgentEventType.ERROR,
@@ -561,12 +564,66 @@ async def run_agent_stream(
                             base_graph,
                             staged_graph,
                         )
+                        from app.verification.smt_verifier import (
+                            SymbolicPolicyVerifier,
+                        )
+
+                        verification = SymbolicPolicyVerifier().verify(
+                            staged_graph,
+                            graph_delta,
+                            {
+                                **tenant_context,
+                                "user": current_user,
+                                "user_id": str(uid),
+                                "role": (
+                                    current_user.role
+                                    if current_user is not None
+                                    else ""
+                                ),
+                                "approved_quota_escalation": (
+                                    approved_replica_escalation is not None
+                                ),
+                                "approved_max_replicas": (
+                                    approved_replica_escalation
+                                ),
+                                "repository_root": (
+                                    settings.resolve_k8s_dir().parent
+                                ),
+                            },
+                        )
                         verification_report = {
                             "compiler": base_graph.graph["compiler"],
                             "version": base_graph.graph["version"],
                             "is_empty": graph_delta.is_empty,
                             **graph_delta.to_dict(),
+                            **verification.to_dict(),
                         }
+                        if not verification.sat:
+                            verification_error = verification.summary
+                            report = verification.to_dict()
+                            yield AgentEvent(
+                                type=AgentEventType.TOOL_RESULT,
+                                data={
+                                    "tool_name": tool_name,
+                                    "success": False,
+                                    "error": verification_error,
+                                    "verification_report": report,
+                                },
+                                timestamp=now(),
+                            ).to_sse()
+                            function_responses.append(
+                                protos.Part(
+                                    function_response=protos.FunctionResponse(
+                                        name=tool_name,
+                                        response={
+                                            "success": False,
+                                            "error": verification_error,
+                                            "verification": report,
+                                        },
+                                    )
+                                )
+                            )
+                            continue
                     except Exception as ve:
                         logger.exception(
                             "Graph verification failed for %s",

@@ -66,6 +66,35 @@ async def list_all_actions(db: AsyncSession, limit: int = 50) -> list[PendingAct
     return list(result.scalars().all())
 
 
+async def get_approved_replica_escalation(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+) -> int | None:
+    """Return the largest successfully approved replica bound for a user."""
+    stmt = select(PendingAction).where(
+        PendingAction.user_id == user_id,
+        PendingAction.tool_name == "policy_approve_escalation",
+        PendingAction.status == ActionStatus.APPROVED,
+    )
+    result = await db.execute(stmt)
+    approved_limits: list[int] = []
+    for action in result.scalars().all():
+        outcome = action.result
+        if not isinstance(outcome, dict) or outcome.get("success") is not True:
+            continue
+        data = outcome.get("data")
+        if (
+            not isinstance(data, dict)
+            or data.get("approved") is not True
+            or str(data.get("user_id")) != str(user_id)
+        ):
+            continue
+        replicas = data.get("approved_replicas")
+        if isinstance(replicas, int) and not isinstance(replicas, bool):
+            approved_limits.append(replicas)
+    return max(approved_limits, default=None)
+
+
 async def approve_action(
     db: AsyncSession,
     action_id: uuid.UUID,
@@ -90,6 +119,14 @@ async def approve_action(
         raise ValueError("Reviewer not found")
     if reviewer.role not in (UserRole.GUIDE, UserRole.ADMIN):
         raise ValueError("Only guides and admins can approve actions")
+
+    report = action.verification_report
+    if isinstance(report, dict) and (
+        report.get("sat") is False or report.get("passed") is False
+    ):
+        raise ValueError(
+            "Formal policy verification failed; this action cannot be approved"
+        )
 
     # Mark approved
     action.status = ActionStatus.APPROVED
