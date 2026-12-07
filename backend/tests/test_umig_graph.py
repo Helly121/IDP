@@ -314,6 +314,11 @@ def test_terraform_parser_extracts_modules_resources_variables_and_limits(
         '''
 module "network" {
   source = "./modules/network"
+  namespace_name = "demo"
+  max_pods = 12
+  labels = {
+    "idp.academic/tier" = "student"
+  }
 }
 
 variable "region" {
@@ -356,6 +361,10 @@ resource "kubernetes_resource_quota" "demo" {
     assert "tf-resource:null_resource.ignored" not in graph
 
     quota = graph.nodes["tf-resource:kubernetes_resource_quota.demo"]
+    module = graph.nodes["tf-module:.#module:network"]
+    assert module["namespace_name"] == "demo"
+    assert module["max_pods"] == 12
+    assert module["tier"] == "student"
     assert quota["namespace_name"] == "demo"
     assert quota["cpu_limit"] == "2"
     assert quota["memory_limit"] == "4Gi"
@@ -442,6 +451,7 @@ jobs:
     steps:
       - run: echo "${{ secrets.DEPLOY_TOKEN }}"
   deploy:
+    deployment_target: idp-platform
     needs: build
 """,
         encoding="utf-8",
@@ -456,6 +466,7 @@ jobs:
     assert graph.nodes[workflow_id]["push_paths"] == ["src/**"]
     assert graph.nodes[build_id]["working_directory"] == "./src"
     assert graph.nodes[build_id]["environment"] == "staging"
+    assert graph.nodes[deploy_id]["deployment_target"] == "idp-platform"
     assert f"ci-secret:DEPLOY_TOKEN" in graph
     assert graph.has_edge(workflow_id, build_id)
     assert graph[workflow_id][build_id][0]["edge_type"] == EdgeType.TRIGGERS_ON.value
@@ -493,6 +504,7 @@ spec:
     spec:
       securityContext:
         runAsNonRoot: true
+      hostNetwork: true
       containers:
         - name: web
           ports:
@@ -540,11 +552,81 @@ spec:
         {"allowPrivilegeEscalation": False}
     ]
     assert workload["pod_security_context"] == {"runAsNonRoot": True}
+    assert workload["host_network"] is True
     assert graph.has_edge(workload_id, namespace_id)
     assert graph.nodes[service_id]["target_ports"] == [8080]
     assert graph.has_edge(service_id, workload_id)
     exposed_edge = graph.get_edge_data(service_id, workload_id)
     assert exposed_edge[0]["edge_type"] == EdgeType.EXPOSES_PORT.value
+
+
+def test_kustomize_patch_is_not_parsed_as_a_standalone_workload(tmp_path):
+    k8s = tmp_path / "k8s"
+    base = k8s / "base"
+    overlay = k8s / "overlays" / "dev"
+    base.mkdir(parents=True)
+    overlay.mkdir(parents=True)
+    (base / "deployment.yaml").write_text(
+        """
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: api
+    spec:
+      containers:
+        - name: api
+          ports:
+            - containerPort: 8000
+          resources:
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+""",
+        encoding="utf-8",
+    )
+    (base / "kustomization.yaml").write_text(
+        "resources:\n  - deployment.yaml\n",
+        encoding="utf-8",
+    )
+    (overlay / "kustomization.yaml").write_text(
+        """
+resources:
+  - ../../base
+namespace: demo
+patches:
+  - path: replica-patch.yaml
+    target:
+      kind: Deployment
+      name: api
+""",
+        encoding="utf-8",
+    )
+    (overlay / "replica-patch.yaml").write_text(
+        """
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 2
+""",
+        encoding="utf-8",
+    )
+
+    graph = build_infrastructure_graph(k8s_root=k8s)
+
+    assert graph.nodes["k8s:deployment:_:api"]["replicas"] == 1
+    assert graph.nodes["k8s:deployment:demo:api"]["replicas"] == 2
+    assert not any(
+        attrs.get("file") == "overlays/dev/replica-patch.yaml"
+        for _, attrs in graph.nodes(data=True)
+    )
 
 
 def test_kubernetes_templates_preserve_jinja_expressions(tmp_path):

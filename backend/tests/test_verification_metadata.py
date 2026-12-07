@@ -216,6 +216,98 @@ async def test_create_pending_action_with_and_without_verification_metadata(
 
 
 @pytest.mark.asyncio
+async def test_approval_service_rejects_a_formally_unsatisfiable_action(
+    test_db_session,
+    monkeypatch,
+):
+    student = User(
+        email="invalid-action@univ.edu",
+        role=UserRole.STUDENT,
+        hashed_password="h",
+    )
+    guide = User(
+        email="reviewer@univ.edu",
+        role=UserRole.GUIDE,
+        hashed_password="h",
+    )
+    test_db_session.add_all([student, guide])
+    await test_db_session.flush()
+    action = await approval_service.create_pending_action(
+        db=test_db_session,
+        session_id=uuid.uuid4(),
+        user_id=student.id,
+        tool_name="terraform_write_file",
+        tool_params={"file_path": "main.tf"},
+        verification_report={
+            "sat": False,
+            "passed": False,
+            "violations": [{"details": {"rule_id": "R1_TENANT_REPLICA_QUOTA"}}],
+        },
+    )
+    dispatched = False
+
+    async def dispatch(*args, **kwargs):
+        nonlocal dispatched
+        dispatched = True
+
+    monkeypatch.setattr(approval_service.registry, "dispatch", dispatch)
+
+    with pytest.raises(ValueError, match="Formal policy verification failed"):
+        await approval_service.approve_action(
+            test_db_session,
+            action.id,
+            guide.id,
+        )
+
+    assert action.status == ActionStatus.PENDING
+    assert dispatched is False
+
+
+@pytest.mark.asyncio
+async def test_approval_service_returns_only_successful_replica_escalations(
+    test_db_session,
+):
+    student = User(
+        email="quota-user@univ.edu",
+        role=UserRole.STUDENT,
+        hashed_password="h",
+    )
+    test_db_session.add(student)
+    await test_db_session.flush()
+    test_db_session.add_all([
+        PendingAction(
+            user_id=student.id,
+            tool_name="policy_approve_escalation",
+            tool_params={"requested_replicas": 8},
+            status=ActionStatus.APPROVED,
+            result={
+                "success": True,
+                "data": {
+                    "approved": True,
+                    "user_id": str(student.id),
+                    "approved_replicas": 8,
+                },
+            },
+        ),
+        PendingAction(
+            user_id=student.id,
+            tool_name="policy_approve_escalation",
+            tool_params={"requested_replicas": 20},
+            status=ActionStatus.APPROVED,
+            result={"success": False, "error": "execution failed"},
+        ),
+    ])
+    await test_db_session.flush()
+
+    approved_limit = await approval_service.get_approved_replica_escalation(
+        test_db_session,
+        student.id,
+    )
+
+    assert approved_limit == 8
+
+
+@pytest.mark.asyncio
 async def test_ensure_pending_action_columns_backfills_legacy_table():
     """Existing SQLite tables missing the new columns are upgraded in-place."""
     engine = create_async_engine(

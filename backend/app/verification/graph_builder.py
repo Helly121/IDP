@@ -160,6 +160,14 @@ def _parse_terraform(root: Path | None, graph: nx.MultiDiGraph) -> None:
                     name=name,
                     source=config.get("source"),
                     attributes=config,
+                    namespace_name=config.get("namespace_name"),
+                    cpu_limit=config.get("cpu_limit"),
+                    memory_limit=config.get("memory_limit"),
+                    max_pods=config.get("max_pods"),
+                    labels=config.get("labels", {}),
+                    tier=(config.get("labels", {}) or {}).get(
+                        "idp.academic/tier"
+                    ),
                     file=relative,
                 )
                 _add_edge(
@@ -311,6 +319,12 @@ def _parse_workflows(root: Path | None, graph: nx.MultiDiGraph) -> None:
                 name=job_name,
                 working_directory=job.get("working-directory"),
                 environment=job.get("environment"),
+                deployment_target=(
+                    job.get("deployment_target")
+                    or job.get("deployment-target")
+                    or job.get("target_namespace")
+                    or job.get("namespace")
+                ),
                 runs_on=job.get("runs-on"),
                 needs=job.get("needs", []),
                 file=relative,
@@ -557,12 +571,17 @@ def _parse_kubernetes_resource(
             containers.append(container)
 
     ports = []
+    container_port_details = []
     resource_limits = []
     security_contexts = []
 
     for container in containers:
         for port in container.get("ports", []) or []:
             ports.append(port.get("containerPort"))
+            container_port_details.append({
+                "containerPort": port.get("containerPort"),
+                "name": port.get("name"),
+            })
 
         resources = container.get("resources", {}) or {}
         resource_limits.append(resources.get("limits", {}))
@@ -576,9 +595,11 @@ def _parse_kubernetes_resource(
         "labels": pod_labels,
         "replicas": spec.get("replicas"),
         "container_ports": ports,
+        "container_port_details": container_port_details,
         "resource_limits": resource_limits,
         "security_context": security_contexts,
         "pod_security_context": pod_spec.get("securityContext", {}),
+        "host_network": pod_spec.get("hostNetwork", False),
         "file": source,
         "resource_kind": kind,
     }
@@ -656,6 +677,7 @@ def _parse_kubernetes(
         if root is not None and root.is_dir()
         else []
     )
+    kustomize_patch_files: set[Path] = set()
     for kustomization in sorted(
         kustomization_files,
         key=lambda path: (
@@ -664,6 +686,15 @@ def _parse_kubernetes(
         ),
     ):
         try:
+            config = yaml.safe_load(
+                kustomization.read_text(encoding="utf-8")
+            ) or {}
+            for patch in config.get("patches", []):
+                if isinstance(patch, dict) and patch.get("path"):
+                    kustomize_patch_files.add(
+                        (kustomization.parent / str(patch["path"])).resolve()
+                    )
+
             resources, _ = _collect_kustomize_resources(
                 kustomization.parent
             )
@@ -683,6 +714,8 @@ def _parse_kubernetes(
     # resource. The node ID makes repeated base/overlay references harmless.
     for file_path in _walk_files(root, ("*.yaml", "*.yml")):
         if file_path.name in {"kustomization.yaml", "kustomization.yml"}:
+            continue
+        if file_path.resolve() in kustomize_patch_files:
             continue
 
         try:
