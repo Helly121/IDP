@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from dataclasses import dataclass
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from typing import Any
@@ -318,6 +319,7 @@ async def run_agent_stream(
         max_iterations = settings.AGENT_MAX_ITERATIONS
         iteration = 0
         seen_tool_calls: set[str] = set()
+        cegis_state = CegisSequenceState()
 
         # Token usage tracking
         total_prompt_tokens = 0
@@ -416,7 +418,7 @@ async def run_agent_stream(
                 canonical_args = json.dumps(tool_params, sort_keys=True, separators=(",", ":"))
                 call_signature = f"{tool_name}:{canonical_args}"
 
-                if call_signature in seen_tool_calls:
+                if call_signature in seen_tool_calls and tool_name not in PROTECTED_INFRASTRUCTURE_TOOLS:
                     logger.info("Duplicate tool call suppressed: %s", call_signature)
                     dup_message = "already retrieved above"
                     yield AgentEvent(
@@ -442,16 +444,22 @@ async def run_agent_stream(
                 seen_tool_calls.add(call_signature)
 
                 # Check if this is a mutating tool
-                if registry.is_mutating(tool_name):
+                if registry.is_mutating(tool_name) or tool_name in PROTECTED_INFRASTRUCTURE_TOOLS:
                     # For patch tools, apply patch to staged copy at proposal time.
                     # Fail immediately if old_string is not found exactly once.
                     stage_error = None
+                    proposal_id = (
+                        cegis_state.start()
+                        if tool_name in PROTECTED_INFRASTRUCTURE_TOOLS
+                        else uuid.uuid4()
+                    )
                     try:
                         from app.services import staging_service
                         if tool_name == "terraform_patch_file":
                             from app.mcp_servers.terraform_server import _get_iac_root
                             staging_service.stage_terraform_patch(
                                 session_id=sid,
+                                proposal_id=proposal_id,
                                 file_path=tool_params.get("file_path", ""),
                                 old_string=tool_params.get("old_string", ""),
                                 new_string=tool_params.get("new_string", ""),
@@ -461,6 +469,7 @@ async def run_agent_stream(
                             from app.mcp_servers.workflow_server import _get_workflows_root
                             staging_service.stage_workflow_patch(
                                 session_id=sid,
+                                proposal_id=proposal_id,
                                 workflow_name=tool_params.get("file_path") or tool_params.get("workflow_name", ""),
                                 old_string=tool_params.get("old_string", ""),
                                 new_string=tool_params.get("new_string", ""),
@@ -475,6 +484,7 @@ async def run_agent_stream(
                             ).hexdigest()[:12]
                             staging_service.stage_k8s_file(
                                 session_id=sid,
+                                proposal_id=proposal_id,
                                 file_path=f"manifests/{manifest_hash}.yaml",
                                 content=manifest,
                                 real_k8s_root=settings.resolve_k8s_dir(),
@@ -483,6 +493,7 @@ async def run_agent_stream(
                             from app.mcp_servers.terraform_server import _get_iac_root
                             staging_service.stage_terraform_file(
                                 session_id=sid,
+                                proposal_id=proposal_id,
                                 file_path=tool_params.get("file_path", ""),
                                 content=tool_params.get("content", ""),
                                 real_iac_root=_get_iac_root(),
@@ -491,6 +502,7 @@ async def run_agent_stream(
                             from app.mcp_servers.workflow_server import _get_workflows_root
                             staging_service.stage_workflow_file(
                                 session_id=sid,
+                                proposal_id=proposal_id,
                                 workflow_name=tool_params.get("workflow_name", ""),
                                 content=tool_params.get("content", ""),
                                 real_workflows_root=_get_workflows_root(),
@@ -504,6 +516,10 @@ async def run_agent_stream(
                         )
 
                     if stage_error:
+                        from app.services import staging_service
+                        staging_service.cleanup_proposal_staging(sid, proposal_id)
+                        cegis_state.reset()
+
                         yield AgentEvent(
                             type=AgentEventType.TOOL_RESULT,
                             data={
@@ -526,88 +542,128 @@ async def run_agent_stream(
 
                     # Compile the original and staged infrastructure graphs.
                     verification_report = None
-                    try:
-                        from app.verification.graph_builder import (
-                            build_infrastructure_graph,
-                            compute_graph_delta,
-                        )
+                    if tool_name in PROTECTED_INFRASTRUCTURE_TOOLS:
+                        maximum_attempts = 1 + max(0, settings.CEGIS_MAX_REPAIRS)
+                        try:
+                            from app.verification.verifier_service import verify_proposal
 
-                        roots = staging_service.resolve_effective_roots(sid)
-                        tenant_context = {
-                            "users": [current_user] if current_user else [],
-                            "projects": projects,
-                            "deployments": [
-                                deployment
-                                for project in projects
-                                for deployment in project.deployments
-                            ],
-                        }
+                            async with async_session_factory() as db:
+                                bundle = await verify_proposal(
+                                    db=db,
+                                    agent_session_id=sid,
+                                    authenticated_user_id=uid,
+                                    proposed_tool_name=tool_name,
+                                    proposed_tool_params=tool_params,
+                                    project_id=target_project_id,
+                                    proposal_id=proposal_id,
+                                )
 
-                        base_graph = build_infrastructure_graph(
-                            **roots["baseline"],
-                            **tenant_context,
-                        )
-                        staged_graph = build_infrastructure_graph(
-                            **roots["staged"],
-                            **tenant_context,
-                        )
-                        parse_errors = (
-                            base_graph.graph.get("parse_errors", [])
-                            + staged_graph.graph.get("parse_errors", [])
-                        )
-                        if parse_errors:
-                            raise ValueError(
-                                f"Graph compilation reported parse errors: "
-                                f"{parse_errors}"
+                            verification_report = bundle.to_dict()
+                            failed = (
+                                not bundle.sat
+                                or bundle.risk_score >= settings.BLAST_RADIUS_BLOCK_THRESHOLD
                             )
-                        graph_delta = compute_graph_delta(
-                            base_graph,
-                            staged_graph,
-                        )
-                        from app.verification.smt_verifier import (
-                            SymbolicPolicyVerifier,
-                        )
+                            if failed:
+                                if cegis_state.attempts >= maximum_attempts:
+                                    from app.services import staging_service
+                                    staging_service.cleanup_proposal_staging(sid, proposal_id)
+                                    exhausted_attempt = cegis_state.attempts
+                                    cegis_state.reset()
+                                    rejection = {
+                                        "status": "rejected",
+                                        "reason": "CEGIS retry limit exhausted",
+                                        "attempt": exhausted_attempt,
+                                        "maximum_attempts": maximum_attempts,
+                                        "sat": bundle.sat,
+                                        "risk_score": bundle.risk_score,
+                                        "risk_tier": bundle.risk_tier,
+                                        "violations": [
+                                            witness.to_dict()
+                                            for witness in bundle.violations
+                                        ],
+                                        "offending_files": bundle.offending_files,
+                                        "offending_nodes": bundle.offending_nodes,
+                                        "message": "The proposal was hard-rejected and staging was cleaned; no approval was created.",
+                                    }
+                                    yield AgentEvent(
+                                        type=AgentEventType.TOOL_RESULT,
+                                        data={
+                                            "tool_name": tool_name,
+                                            "success": False,
+                                            "error": "CEGIS retry limit exhausted",
+                                            "verification_report": verification_report,
+                                        },
+                                        timestamp=now(),
+                                    ).to_sse()
+                                else:
+                                    feedback = _cegis_repair_feedback(
+                                        bundle,
+                                        attempt=cegis_state.attempts,
+                                        maximum_attempts=maximum_attempts,
+                                        tool_name=tool_name,
+                                    )
+                                    yield AgentEvent(
+                                        type=AgentEventType.VERIFICATION_FEEDBACK,
+                                        data=feedback,
+                                        timestamp=now(),
+                                    ).to_sse()
+                                    yield AgentEvent(
+                                        type=AgentEventType.TOOL_RESULT,
+                                        data={
+                                            "tool_name": tool_name,
+                                            "success": False,
+                                            "error": "Formal verification or blast-radius check failed",
+                                            "verification_report": verification_report,
+                                        },
+                                        timestamp=now(),
+                                    ).to_sse()
+                                    rejection = None
+                                    function_responses.append(
+                                        protos.Part(
+                                            function_response=protos.FunctionResponse(
+                                                name=tool_name,
+                                                response=feedback,
+                                            )
+                                        )
+                                    )
+                                    continue
 
-                        verification = SymbolicPolicyVerifier().verify(
-                            staged_graph,
-                            graph_delta,
-                            {
-                                **tenant_context,
-                                "user": current_user,
-                                "user_id": str(uid),
-                                "role": (
-                                    current_user.role
-                                    if current_user is not None
-                                    else ""
-                                ),
-                                "approved_quota_escalation": (
-                                    approved_replica_escalation is not None
-                                ),
-                                "approved_max_replicas": (
-                                    approved_replica_escalation
-                                ),
-                                "repository_root": (
-                                    settings.resolve_k8s_dir().parent
-                                ),
-                            },
-                        )
-                        verification_report = {
-                            "compiler": base_graph.graph["compiler"],
-                            "version": base_graph.graph["version"],
-                            "is_empty": graph_delta.is_empty,
-                            **graph_delta.to_dict(),
-                            **verification.to_dict(),
-                        }
-                        if not verification.sat:
-                            verification_error = verification.summary
-                            report = verification.to_dict()
+                                function_responses.append(
+                                    protos.Part(
+                                        function_response=protos.FunctionResponse(
+                                            name=tool_name,
+                                            response=rejection,
+                                        )
+                                    )
+                                )
+                                continue
+
+                            cegis_state.reset()
+                            yield AgentEvent(
+                                type=AgentEventType.VERIFICATION_FEEDBACK,
+                                data={
+                                    "status": "verified",
+                                    "tool_name": tool_name,
+                                    "sat": bundle.sat,
+                                    "risk_score": bundle.risk_score,
+                                    "risk_tier": bundle.risk_tier,
+                                    "offending_files": bundle.offending_files,
+                                    "offending_nodes": bundle.offending_nodes,
+                                },
+                                timestamp=now(),
+                            ).to_sse()
+                        except Exception as ve:
+                            logger.exception("Unified verification failed for %s", tool_name)
+                            from app.services import staging_service
+                            staging_service.cleanup_proposal_staging(sid, proposal_id)
+                            cegis_state.reset()
+                            verification_error = f"Graph verification failed safely: {ve}"
                             yield AgentEvent(
                                 type=AgentEventType.TOOL_RESULT,
                                 data={
                                     "tool_name": tool_name,
                                     "success": False,
                                     "error": verification_error,
-                                    "verification_report": report,
                                 },
                                 timestamp=now(),
                             ).to_sse()
@@ -616,47 +672,30 @@ async def run_agent_stream(
                                     function_response=protos.FunctionResponse(
                                         name=tool_name,
                                         response={
-                                            "success": False,
+                                            "status": "rejected",
                                             "error": verification_error,
-                                            "verification": report,
+                                            "message": "Staging was cleaned; no approval was created.",
                                         },
                                     )
                                 )
                             )
                             continue
-                    except Exception as ve:
-                        logger.exception(
-                            "Graph verification failed for %s",
-                            tool_name,
-                        )
-                        verification_error = f"Graph verification failed: {ve}"
-                        yield AgentEvent(
-                            type=AgentEventType.TOOL_RESULT,
-                            data={
-                                "tool_name": tool_name,
-                                "success": False,
-                                "error": verification_error,
-                            },
-                            timestamp=now(),
-                        ).to_sse()
-                        function_responses.append(
-                            protos.Part(
-                                function_response=protos.FunctionResponse(
-                                    name=tool_name,
-                                    response={"error": verification_error},
-                                )
-                            )
-                        )
-                        continue
 
                     # Create a pending action and yield approval_required
                     async with async_session_factory() as db:
+                        risk_score = (
+                            verification_report.get("risk_score")
+                            if isinstance(verification_report, dict)
+                            else None
+                        )
                         action = await approval_service.create_pending_action(
                             db=db,
                             session_id=sid,
+                            proposal_id=(proposal_id if tool_name in PROTECTED_INFRASTRUCTURE_TOOLS else None),
                             user_id=uid,
                             tool_name=tool_name,
                             tool_params=tool_params,
+                            risk_score=risk_score,
                             verification_report=verification_report,
                         )
                         await db.commit()
@@ -667,6 +706,17 @@ async def run_agent_stream(
                                 "action_id": str(action.id),
                                 "tool_name": tool_name,
                                 "params": tool_params,
+                                "risk_score": risk_score,
+                                "risk_tier": (
+                                    verification_report.get("risk_tier")
+                                    if isinstance(verification_report, dict)
+                                    else None
+                                ),
+                                "sat": (
+                                    verification_report.get("sat")
+                                    if isinstance(verification_report, dict)
+                                    else None
+                                ),
                                 "message": (
                                     f"The action '{tool_name}' requires approval from a guide or admin. "
                                     f"Action ID: {action.id}"
@@ -691,20 +741,19 @@ async def run_agent_stream(
                         )
                     )
                 else:
-                    # Read-only tool: execute immediately with session and user context
+                    # Read-only tool: execute exactly once with session and user context.
                     ctx = {
                         "user_id": str(uid) if uid else (str(user_id) if user_id else None),
                         "session_id": str(sid),
+                        "proposal_id": str(cegis_state.proposal_id) if cegis_state.proposal_id else None,
                     }
+                    if tool_name == "catalog_list_projects":
+                        tool_params = {**tool_params, "user_id": str(uid)}
                     result = await registry.dispatch(tool_name, tool_params, ctx=ctx)
                     raw_result = result.to_dict()
 
                     # Yield: tool_result event using UI limit (UI_RESULT_MAX_CHARS)
                     ui_result = compact_for_ui(tool_name, raw_result)
-                    # Read-only tool: execute immediately
-                    if tool_name == "catalog_list_projects":
-                        tool_params["user_id"] = str(uid)
-                    result = await registry.dispatch(tool_name, tool_params)
 
                     # Yield: tool_result event
                     yield AgentEvent(
@@ -783,5 +832,84 @@ async def run_agent_stream(
             data={"message": f"Agent encountered an error: {str(e)}"},
             timestamp=now(),
         ).to_sse()
+
+PROTECTED_INFRASTRUCTURE_TOOLS = frozenset({
+    "terraform_write_file",
+    "terraform_patch_file",
+    "workflow_write",
+    "workflow_patch",
+    "k8s_apply_manifest",
+})
+
+
+def _cegis_repair_feedback(
+    bundle: Any,
+    *,
+    attempt: int,
+    maximum_attempts: int,
+    tool_name: str,
+) -> dict[str, Any]:
+    """Build a Gemini function-response payload from real verifier output."""
+    violations: list[dict[str, Any]] = []
+    for witness in getattr(bundle, "violations", []) or []:
+        if hasattr(witness, "to_dict"):
+            converted = witness.to_dict()
+        elif isinstance(witness, dict):
+            converted = dict(witness)
+        else:
+            converted = {"description": str(witness)}
+        if isinstance(converted, dict):
+            violations.append(converted)
+
+    repair_targets: set[str] = set()
+    for witness in violations:
+        details = witness.get("details")
+        if not isinstance(details, dict):
+            continue
+        hint = details.get("repair_hint")
+        if isinstance(hint, str) and hint.strip():
+            repair_targets.add(hint.strip())
+
+    return {
+        "status": "verification_failed",
+        "tool_name": tool_name,
+        "sat": bundle.sat,
+        "attempt": attempt,
+        "maximum_attempts": maximum_attempts,
+        "violations": violations,
+        "counterexamples": violations,
+        "offending_files": bundle.offending_files,
+        "offending_nodes": bundle.offending_nodes,
+        "repair_targets": sorted(repair_targets),
+        "risk_score": bundle.risk_score,
+        "risk_tier": bundle.risk_tier,
+        "risk_threshold": settings.BLAST_RADIUS_BLOCK_THRESHOLD,
+        "instructions": (
+            "Change only the offending configuration in the staged files. "
+            "Submit one corrected tool proposal; it will be staged and verified again."
+        ),
+    }
+
+@dataclass
+class CegisSequenceState:
+    """CEGIS state scoped to one run_agent_stream invocation and one proposal sequence."""
+
+    active: bool = False
+    attempts: int = 0
+    proposal_id: uuid.UUID | None = None
+
+    def start(self) -> uuid.UUID:
+        if not self.active:
+            self.active = True
+            self.attempts = 1
+            self.proposal_id = uuid.uuid4()
+        else:
+            self.attempts += 1
+        return self.proposal_id or uuid.uuid4()
+
+    def reset(self) -> None:
+        self.active = False
+        self.attempts = 0
+        self.proposal_id = None
 
 

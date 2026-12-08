@@ -65,6 +65,12 @@ def _ensure_pending_action_columns(sync_conn) -> None:
         sync_conn.execute(text("ALTER TABLE pending_actions ADD COLUMN risk_score FLOAT"))
     if "verification_report" not in existing_cols:
         sync_conn.execute(text("ALTER TABLE pending_actions ADD COLUMN verification_report JSON"))
+    if "proposal_id" not in existing_cols:
+        dialect_name = getattr(sync_conn.dialect, "name", "")
+        if dialect_name == "postgresql":
+            sync_conn.execute(text("ALTER TABLE pending_actions ADD COLUMN proposal_id UUID"))
+        else:
+            sync_conn.execute(text("ALTER TABLE pending_actions ADD COLUMN proposal_id CHAR(32)"))
 
 
 async def init_db():

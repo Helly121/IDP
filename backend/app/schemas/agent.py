@@ -22,7 +22,12 @@ class AgentRequest(BaseModel):
         default=None,
         description="Optional project UUID to scope the agent's workload context",
     )
-    # Keep your existing session_id field here, with the same indentation.
+    session_id: UUID | None = Field(
+        default=None,
+        description="Optional agent session ID for staging and continuation",
+    )
+
+
 class AgentEventType(str, Enum):
     """Types of SSE events the agent can emit."""
     THINKING = "thinking"
@@ -67,6 +72,7 @@ class PendingActionResponse(BaseModel):
     risk_score: float | None = None
     verification_report: dict[str, Any] | None = None
     created_at: datetime
+    proposal_id: UUID | None = None
 
     model_config = {"from_attributes": True}
 

@@ -81,83 +81,87 @@ def cleanup_expired_sessions() -> int:
     return count
 
 
-def has_staged_files(session_id: str | uuid.UUID | None) -> bool:
+def has_staged_files(
+    session_id: str | uuid.UUID | None,
+    proposal_id: str | uuid.UUID | None = None,
+) -> bool:
     """Check whether an active, non-expired staging workspace exists for this session."""
     if not session_id:
         return False
-    sdir = get_session_dir(session_id)
+    sdir = get_proposal_dir(session_id, proposal_id)
     if not sdir.exists():
         return False
     if _is_expired(sdir):
-        cleanup_staging(session_id)
+        cleanup_proposal_staging(session_id, proposal_id)
         return False
     return any(sdir.iterdir())
 
 
-def has_staged_terraform(session_id: str | uuid.UUID | None) -> bool:
+def has_staged_terraform(session_id: str | uuid.UUID | None, proposal_id: str | uuid.UUID | None = None) -> bool:
     """Check if the session has staged Terraform files."""
     if not session_id:
         return False
-    iac_staged = get_session_dir(session_id) / "iac"
+    iac_staged = get_proposal_dir(session_id, proposal_id) / "iac"
     if not iac_staged.exists():
         return False
-    if _is_expired(get_session_dir(session_id)):
-        cleanup_staging(session_id)
+    if _is_expired(get_proposal_dir(session_id, proposal_id)):
+        cleanup_proposal_staging(session_id, proposal_id)
         return False
     return any(iac_staged.iterdir())
 
 
-def has_staged_workflows(session_id: str | uuid.UUID | None) -> bool:
+def has_staged_workflows(session_id: str | uuid.UUID | None, proposal_id: str | uuid.UUID | None = None) -> bool:
     """Check if the session has staged GitHub Actions workflow files."""
     if not session_id:
         return False
-    wf_staged = get_session_dir(session_id) / ".github" / "workflows"
+    wf_staged = get_proposal_dir(session_id, proposal_id) / ".github" / "workflows"
     if not wf_staged.exists():
         return False
-    if _is_expired(get_session_dir(session_id)):
-        cleanup_staging(session_id)
+    if _is_expired(get_proposal_dir(session_id, proposal_id)):
+        cleanup_proposal_staging(session_id, proposal_id)
         return False
     return any(wf_staged.iterdir())
 
 
-def has_staged_k8s(session_id: str | uuid.UUID | None) -> bool:
+def has_staged_k8s(session_id: str | uuid.UUID | None, proposal_id: str | uuid.UUID | None = None) -> bool:
     """Check if the session has staged Kubernetes manifests."""
     if not session_id:
         return False
-    k8s_staged = get_session_dir(session_id) / "k8s"
+    k8s_staged = get_proposal_dir(session_id, proposal_id) / "k8s"
     if not k8s_staged.exists():
         return False
-    if _is_expired(get_session_dir(session_id)):
-        cleanup_staging(session_id)
+    if _is_expired(get_proposal_dir(session_id, proposal_id)):
+        cleanup_proposal_staging(session_id, proposal_id)
         return False
     return any(path.is_file() for path in k8s_staged.rglob("*"))
 
 
-def get_staged_iac_root(session_id: str | uuid.UUID | None) -> Path | None:
+def get_staged_iac_root(session_id: str | uuid.UUID | None, proposal_id: str | uuid.UUID | None = None) -> Path | None:
     """Return the path to the staged iac/ root directory if it exists."""
-    if not session_id or not has_staged_terraform(session_id):
+    if not session_id or not has_staged_terraform(session_id, proposal_id):
         return None
-    return (get_session_dir(session_id) / "iac").resolve()
+    return (get_proposal_dir(session_id, proposal_id) / "iac").resolve()
 
 
-def get_staged_workflows_root(session_id: str | uuid.UUID | None) -> Path | None:
+def get_staged_workflows_root(session_id: str | uuid.UUID | None, proposal_id: str | uuid.UUID | None = None) -> Path | None:
     """Return the path to the staged .github/workflows directory if it exists."""
-    if not session_id or not has_staged_workflows(session_id):
+    if not session_id or not has_staged_workflows(session_id, proposal_id):
         return None
-    return (get_session_dir(session_id) / ".github" / "workflows").resolve()
+    return (get_proposal_dir(session_id, proposal_id) / ".github" / "workflows").resolve()
 
 
-def get_staged_k8s_root(session_id: str | uuid.UUID | None) -> Path | None:
+def get_staged_k8s_root(session_id: str | uuid.UUID | None, proposal_id: str | uuid.UUID | None = None) -> Path | None:
     """Return the staged k8s/ root directory if it exists."""
-    if not session_id or not has_staged_k8s(session_id):
+    if not session_id or not has_staged_k8s(session_id, proposal_id):
         return None
-    return (get_session_dir(session_id) / "k8s").resolve()
+    return (get_proposal_dir(session_id, proposal_id) / "k8s").resolve()
 
 
 def resolve_effective_roots(
     session_id: str | uuid.UUID | None,
+    proposal_id: str | uuid.UUID | None = None,
 ) -> dict[str, dict[str, Path]]:
-    """Resolve baseline and staged roots, falling back to baseline per plane."""
+    """Resolve baseline and proposal-scoped staged roots."""
     from app.mcp_servers.terraform_server import _get_iac_root
     from app.mcp_servers.workflow_server import _get_workflows_root
 
@@ -167,11 +171,21 @@ def resolve_effective_roots(
         "k8s_root": settings.resolve_k8s_dir(),
     }
     staged = {
-        "iac_root": get_staged_iac_root(session_id) or baseline["iac_root"],
+        "iac_root": (
+            get_staged_iac_root(session_id)
+            if proposal_id is None
+            else get_staged_iac_root(session_id, proposal_id)
+        ) or baseline["iac_root"],
         "workflows_root": (
-            get_staged_workflows_root(session_id) or baseline["workflows_root"]
-        ),
-        "k8s_root": get_staged_k8s_root(session_id) or baseline["k8s_root"],
+            get_staged_workflows_root(session_id)
+            if proposal_id is None
+            else get_staged_workflows_root(session_id, proposal_id)
+        ) or baseline["workflows_root"],
+        "k8s_root": (
+            get_staged_k8s_root(session_id)
+            if proposal_id is None
+            else get_staged_k8s_root(session_id, proposal_id)
+        ) or baseline["k8s_root"],
     }
     return {"baseline": baseline, "staged": staged}
 
@@ -181,13 +195,14 @@ def stage_terraform_file(
     file_path: str,
     content: str,
     real_iac_root: Path | None = None,
+    proposal_id: str | uuid.UUID | None = None,
 ) -> Path:
     """
     Stage a proposed Terraform file in the session's staging workspace.
     Builds the initial copy from real_iac_root (skipping .terraform and *.tfstate)
     if the staging tree does not exist yet.
     """
-    session_dir = get_session_dir(session_id)
+    session_dir = get_proposal_dir(session_id, proposal_id)
     staged_iac = session_dir / "iac"
 
     if not staged_iac.exists():
@@ -233,11 +248,12 @@ def stage_workflow_file(
     workflow_name: str,
     content: str,
     real_workflows_root: Path | None = None,
+    proposal_id: str | uuid.UUID | None = None,
 ) -> Path:
     """
     Stage a proposed workflow file in the session's staging workspace.
     """
-    session_dir = get_session_dir(session_id)
+    session_dir = get_proposal_dir(session_id, proposal_id)
     staged_wf = session_dir / ".github" / "workflows"
 
     if not staged_wf.exists():
@@ -280,9 +296,10 @@ def stage_k8s_file(
     file_path: str,
     content: str,
     real_k8s_root: Path | None = None,
+    proposal_id: str | uuid.UUID | None = None,
 ) -> Path:
     """Stage a proposed Kubernetes manifest in the session workspace."""
-    session_dir = get_session_dir(session_id)
+    session_dir = get_proposal_dir(session_id, proposal_id)
     staged_k8s = session_dir / "k8s"
 
     if not staged_k8s.exists():
@@ -330,13 +347,14 @@ def stage_terraform_patch(
     old_string: str,
     new_string: str,
     real_iac_root: Path | None = None,
+    proposal_id: str | uuid.UUID | None = None,
 ) -> Path:
     """
     Apply a proposed patch to a Terraform file in the session's staging workspace.
     Initializes the staging tree if needed, ensures old_string exists exactly once,
     and applies the replacement.
     """
-    session_dir = get_session_dir(session_id)
+    session_dir = get_proposal_dir(session_id, proposal_id)
     staged_iac = session_dir / "iac"
 
     if not staged_iac.exists():
@@ -398,6 +416,7 @@ def stage_workflow_patch(
     old_string: str,
     new_string: str,
     real_workflows_root: Path | None = None,
+    proposal_id: str | uuid.UUID | None = None,
 ) -> Path:
     """
     Apply a proposed patch to a workflow file in the session's staging workspace.
@@ -405,7 +424,7 @@ def stage_workflow_patch(
     """
     import yaml
 
-    session_dir = get_session_dir(session_id)
+    session_dir = get_proposal_dir(session_id, proposal_id)
     staged_wf = session_dir / ".github" / "workflows"
 
     if not staged_wf.exists():
@@ -464,3 +483,46 @@ def stage_workflow_patch(
 
     logger.info("Staged workflow patch on '%s' in session %s", clean_name, session_id)
     return target
+
+
+def get_proposal_dir(
+    session_id: str | uuid.UUID,
+    proposal_id: str | uuid.UUID | None = None,
+) -> Path:
+    """Return session/proposal isolation directory for a staged mutation."""
+    session_dir = get_session_dir(session_id)
+    if proposal_id is None:
+        return session_dir
+    pid = str(proposal_id).replace("-", "")
+    return session_dir / "proposals" / pid
+
+
+def cleanup_proposal_staging(
+    session_id: str | uuid.UUID,
+    proposal_id: str | uuid.UUID | None = None,
+) -> None:
+    """Remove one proposal's staging tree without touching sibling proposals."""
+    try:
+        target = get_proposal_dir(session_id, proposal_id)
+        if target.exists():
+            shutil.rmtree(target, ignore_errors=True)
+        if proposal_id is not None:
+            proposals_dir = get_session_dir(session_id) / "proposals"
+            try:
+                if proposals_dir.exists() and not any(proposals_dir.iterdir()):
+                    proposals_dir.rmdir()
+            except OSError:
+                pass
+            session_dir = get_session_dir(session_id)
+            try:
+                if session_dir.exists() and not any(session_dir.iterdir()):
+                    session_dir.rmdir()
+            except OSError:
+                pass
+        logger.info(
+            "Cleaned proposal staging session=%s proposal=%s",
+            session_id,
+            proposal_id,
+        )
+    except Exception as exc:
+        logger.warning("Failed to clean proposal staging: %s", exc)
