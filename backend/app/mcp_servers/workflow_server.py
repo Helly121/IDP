@@ -89,8 +89,9 @@ class WorkflowMCPServer(MCPServerBase):
         if ctx and ctx.get("session_id"):
             from app.services.staging_service import has_staged_workflows, get_staged_workflows_root
             sid = ctx["session_id"]
-            if has_staged_workflows(sid):
-                staged = get_staged_workflows_root(sid)
+            proposal_id = ctx.get("proposal_id")
+            if has_staged_workflows(sid, proposal_id):
+                staged = get_staged_workflows_root(sid, proposal_id)
                 if staged:
                     return staged
         return self._workflows_root

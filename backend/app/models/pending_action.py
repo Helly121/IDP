@@ -31,6 +31,9 @@ class PendingAction(Base):
     session_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(), nullable=True, index=True,
     )
+    proposal_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(), nullable=True, index=True,
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )

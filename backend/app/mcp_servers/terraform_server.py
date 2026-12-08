@@ -136,8 +136,9 @@ class TerraformMCPServer(MCPServerBase):
         if ctx and ctx.get("session_id"):
             from app.services.staging_service import has_staged_terraform, get_staged_iac_root
             sid = ctx["session_id"]
-            if has_staged_terraform(sid):
-                staged = get_staged_iac_root(sid)
+            proposal_id = ctx.get("proposal_id")
+            if has_staged_terraform(sid, proposal_id):
+                staged = get_staged_iac_root(sid, proposal_id)
                 if staged:
                     return staged
         return self._iac_root

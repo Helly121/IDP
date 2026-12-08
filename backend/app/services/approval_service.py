@@ -27,6 +27,7 @@ async def create_pending_action(
     tool_params: dict,
     risk_score: float | None = None,
     verification_report: dict | None = None,
+    proposal_id: uuid.UUID | None = None,
 ) -> PendingAction:
     """Create a new pending action record for a mutating tool call."""
     action = PendingAction(
@@ -37,6 +38,7 @@ async def create_pending_action(
         status=ActionStatus.PENDING,
         risk_score=risk_score,
         verification_report=verification_report,
+        proposal_id=proposal_id,
     )
     db.add(action)
     await db.flush()
@@ -145,6 +147,7 @@ async def approve_action(
         "user_id": str(action.user_id) if action.user_id else None,
         "session_id": str(action.session_id) if action.session_id else None,
         "reviewer_id": str(reviewer_id),
+        "proposal_id": str(action.proposal_id) if action.proposal_id else None,
     }
 
     # Execute the tool
@@ -159,9 +162,9 @@ async def approve_action(
         logger.error("Approved action %s execution failed: %s", action_id, e)
 
     # Clean up staging workspace for this session upon approval
-    from app.services.staging_service import cleanup_staging
+    from app.services.staging_service import cleanup_proposal_staging
     if action.session_id:
-        cleanup_staging(action.session_id)
+        cleanup_proposal_staging(action.session_id, action.proposal_id)
 
     return action
 
@@ -194,9 +197,9 @@ async def reject_action(
     logger.info("Rejected action %s: %s", action_id, reason or "no reason given")
 
     # Clean up staging workspace for this session upon rejection
-    from app.services.staging_service import cleanup_staging
+    from app.services.staging_service import cleanup_proposal_staging
     if action.session_id:
-        cleanup_staging(action.session_id)
+        cleanup_proposal_staging(action.session_id, action.proposal_id)
 
     return action
 
