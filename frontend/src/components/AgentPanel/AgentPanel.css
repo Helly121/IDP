@@ -478,6 +478,41 @@
   cursor: not-allowed;
 }
 
+/* ── CEGIS verification feedback ────────────────────── */
+.agent-msg-verification {
+  border-radius: 12px;
+  padding: 12px;
+}
+.agent-msg-verification.passed {
+  background: rgba(110, 231, 183, 0.06);
+  border: 1px solid rgba(110, 231, 183, 0.14);
+}
+.agent-msg-verification.passed .agent-msg-label { color: #6ee7b7; }
+.agent-msg-verification.failed {
+  background: rgba(239, 68, 68, 0.06);
+  border: 1px solid rgba(239, 68, 68, 0.16);
+}
+.agent-msg-verification.failed .agent-msg-label { color: #fca5a5; }
+.cegis-violation-count { color: #94a3b8; font-size: 0.75rem; }
+.cegis-violations {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cegis-violation {
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 10px;
+}
+.cegis-violation > strong { color: #fbbf24; font-size: 0.75rem; }
+.cegis-violation p { margin: 4px 0 8px; }
+.cegis-violation dl { display: grid; grid-template-columns: 130px 1fr; gap: 5px 8px; margin: 0; font-size: 0.72rem; }
+.cegis-violation dt { color: #64748b; }
+.cegis-violation dd { color: #cbd5e1; margin: 0; overflow-wrap: anywhere; }
+.cegis-empty { color: #64748b; font-size: 0.75rem; }
+
 /* ── Responsive ─────────────────────────────────────── */
 @media (max-width: 520px) {
   .agent-panel {
