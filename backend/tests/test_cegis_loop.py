@@ -518,3 +518,38 @@ async def test_sat_high_risk_is_not_approved(monkeypatch, tmp_path):
             PendingAction.__table__.select().where(PendingAction.user_id == user_id)
         )))
         assert actions == []
+
+
+@pytest.mark.asyncio
+async def test_bundle_to_dict_serializes_paths_to_json(verifier_db, tmp_path, monkeypatch):
+    iac = tmp_path / "iac"
+    wf = tmp_path / ".github" / "workflows"
+    k8s = tmp_path / "k8s"
+    iac.mkdir(parents=True)
+    wf.mkdir(parents=True)
+    k8s.mkdir(parents=True)
+    (iac / "main.tf").write_text('variable "name" { default = "demo" }\n')
+
+    user = User(email="json@example.edu", role=UserRole.STUDENT, hashed_password="x")
+    verifier_db.add(user)
+    await verifier_db.commit()
+
+    monkeypatch.setattr(
+        staging_service,
+        "resolve_effective_roots",
+        lambda sid, proposal_id=None: {
+            "baseline": {"iac_root": iac, "workflows_root": wf, "k8s_root": k8s},
+            "staged": {"iac_root": iac, "workflows_root": wf, "k8s_root": k8s},
+        },
+    )
+
+    bundle = await verifier_service.verify_proposal(
+        db=verifier_db,
+        agent_session_id=uuid.uuid4(),
+        authenticated_user_id=user.id,
+        proposed_tool_name="workflow_write",
+        proposed_tool_params={"workflow_name": "demo.yml", "content": "name: Demo\non: [workflow_dispatch]\njobs: {}\n"},
+    )
+    serialized = json.dumps(bundle.to_dict())
+    assert isinstance(bundle.to_dict()["user_context"].get("repository_root"), str)
+    assert "repository_root" in serialized

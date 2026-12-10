@@ -5,7 +5,9 @@ from __future__ import annotations
 import time
 import uuid
 from dataclasses import dataclass
-from pathlib import Path
+from datetime import datetime
+from enum import Enum
+from pathlib import Path, PurePath
 from typing import Any
 
 from sqlalchemy import select
@@ -57,7 +59,7 @@ class VerificationBundle:
         result = self.verification.to_dict()
         delta = self.graph_delta.to_dict()
         risk = self.risk_report.to_dict()
-        return {
+        payload = {
             **result,
             **delta,
             "risk_score": risk["risk_score"],
@@ -77,6 +79,24 @@ class VerificationBundle:
             "verification_ms": round(self.verification_ms, 3),
             "duration_ms": round(self.duration_ms, 3),
         }
+        return _json_safe(payload)
+
+
+def _json_safe(value: Any) -> Any:
+    """Convert Path, UUID, Enum, datetime, and set objects into JSON-serializable primitives."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, (PurePath, uuid.UUID)):
+        return str(value)
+    if isinstance(value, Enum):
+        return _json_safe(value.value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_json_safe(item) for item in value]
+    return str(value)
 
 
 async def _load_identity_and_metadata(

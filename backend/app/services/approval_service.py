@@ -5,6 +5,7 @@ and execution of approved mutating tool calls.
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -30,14 +31,24 @@ async def create_pending_action(
     proposal_id: uuid.UUID | None = None,
 ) -> PendingAction:
     """Create a new pending action record for a mutating tool call."""
+    safe_params = json.loads(
+        json.dumps(tool_params, default=lambda o: o.isoformat() if hasattr(o, "isoformat") else str(o))
+    )
+    safe_report = (
+        json.loads(
+            json.dumps(verification_report, default=lambda o: o.isoformat() if hasattr(o, "isoformat") else str(o))
+        )
+        if verification_report is not None
+        else None
+    )
     action = PendingAction(
         session_id=session_id,
         user_id=user_id,
         tool_name=tool_name,
-        tool_params=tool_params,
+        tool_params=safe_params,
         status=ActionStatus.PENDING,
         risk_score=risk_score,
-        verification_report=verification_report,
+        verification_report=safe_report,
         proposal_id=proposal_id,
     )
     db.add(action)
