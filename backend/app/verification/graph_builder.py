@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import copy
 import json
@@ -311,19 +311,39 @@ def _parse_workflows(root: Path | None, graph: nx.MultiDiGraph) -> None:
                 continue
 
             job_id = f"ci-job:{relative}#{job_name}"
+            defaults = job.get("defaults") if isinstance(job.get("defaults"), dict) else {}
+            defaults_run = defaults.get("run") if isinstance(defaults.get("run"), dict) else {}
+            step_wds = [
+                step.get("working-directory")
+                for step in (job.get("steps") or [])
+                if isinstance(step, dict) and step.get("working-directory")
+            ]
+            all_wds = [
+                str(wd)
+                for wd in [job.get("working-directory"), defaults_run.get("working-directory"), *step_wds]
+                if wd
+            ]
+            job_env = job.get("env") if isinstance(job.get("env"), dict) else {}
+            env_namespace = (
+                job_env.get("NAMESPACE")
+                or job_env.get("KUBE_NAMESPACE")
+                or job_env.get("TARGET_NAMESPACE")
+            )
 
             _add_node(
                 graph,
                 job_id,
                 NodeType.CI_JOB,
                 name=job_name,
-                working_directory=job.get("working-directory"),
+                working_directory=all_wds[0] if all_wds else None,
+                working_directories=all_wds,
                 environment=job.get("environment"),
                 deployment_target=(
                     job.get("deployment_target")
                     or job.get("deployment-target")
                     or job.get("target_namespace")
                     or job.get("namespace")
+                    or env_namespace
                 ),
                 runs_on=job.get("runs-on"),
                 needs=job.get("needs", []),

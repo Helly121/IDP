@@ -518,30 +518,37 @@ class SymbolicPolicyVerifier:
         for node_id, attrs in nodes:
             if _node_type(attrs) != NodeType.CI_JOB.value:
                 continue
-            working_directory = attrs.get("working_directory")
-            if not working_directory or repository_root is None:
-                continue
-            candidate = (repository_root / str(working_directory)).resolve()
-            try:
-                candidate.relative_to(repository_root)
-                valid_directory = candidate.is_dir()
-            except ValueError:
-                valid_directory = False
-            add(
-                f"R5_CI_WORKING_DIRECTORY:{node_id}",
-                z3.BoolVal(valid_directory),
-                description=(
-                    f"CI working directory '{working_directory}' does not exist "
-                    "inside the repository."
-                    if not valid_directory
-                    else f"CI working directory '{working_directory}' exists."
-                ),
-                file_paths=_paths(attrs.get("file")),
-                node_ids=[node_id],
-                expected_bound="existing directory inside repository root",
-                actual_value=str(working_directory),
-                repair_hint="Set working-directory to an existing repository directory.",
+            raw_wds = attrs.get("working_directories")
+            working_directories = (
+                [str(wd) for wd in raw_wds if wd]
+                if isinstance(raw_wds, (list, tuple)) and raw_wds
+                else ([str(attrs["working_directory"])] if attrs.get("working_directory") else [])
             )
+            if not working_directories or repository_root is None:
+                continue
+            for wd_index, working_directory in enumerate(working_directories):
+                candidate = (repository_root / working_directory).resolve()
+                try:
+                    candidate.relative_to(repository_root)
+                    valid_directory = candidate.is_dir()
+                except ValueError:
+                    valid_directory = False
+                suffix = f":{wd_index}" if wd_index > 0 else ""
+                add(
+                    f"R5_CI_WORKING_DIRECTORY:{node_id}{suffix}",
+                    z3.BoolVal(valid_directory),
+                    description=(
+                        f"CI working directory '{working_directory}' does not exist "
+                        "inside the repository."
+                        if not valid_directory
+                        else f"CI working directory '{working_directory}' exists."
+                    ),
+                    file_paths=_paths(attrs.get("file")),
+                    node_ids=[node_id],
+                    expected_bound="existing directory inside repository root",
+                    actual_value=working_directory,
+                    repair_hint="Set working-directory to an existing repository directory.",
+                )
 
         role = context_role or (
             _role_value(tenant_nodes[0][1].get("role"))

@@ -318,3 +318,45 @@ async def test_run_agent_stream_with_groq_provider_end_to_end(monkeypatch):
         for e in events
     )
     assert "[Preloaded Policy & Quota Snapshot]" in seen_prompts[0]
+
+
+def test_workflow_step_working_dir_and_env_namespace_caught_by_z3(tmp_path):
+    from app.verification.graph_builder import UMIGBuilder, compute_graph_delta
+    from app.verification.smt_verifier import SymbolicPolicyVerifier
+
+    repo = tmp_path
+    iac_dir = repo / "iac" / "environments" / "dev"
+    iac_dir.mkdir(parents=True)
+    (iac_dir / "main.tf").write_text('module "student_demo" {\n  source = "../../modules/k8s-namespace"\n  namespace_name = "idp-student-demo"\n  max_pods = "10"\n}\n')
+
+    base_wf = repo / "base_wf"
+    base_wf.mkdir(parents=True)
+    staged_wf = repo / "staged_wf"
+    staged_wf.mkdir(parents=True)
+    (staged_wf / "demo-drift.yml").write_text(
+        "name: Demo Drift\n"
+        "on: [workflow_dispatch]\n"
+        "jobs:\n"
+        "  deploy_demo:\n"
+        "    runs-on: ubuntu-latest\n"
+        "    env:\n"
+        "      NAMESPACE: ghost-namespace\n"
+        "    steps:\n"
+        "      - name: Validate\n"
+        "        working-directory: iac/missing-dir\n"
+        "        run: terraform validate\n"
+    )
+
+    g_base = UMIGBuilder(iac_root=repo / "iac", workflows_root=base_wf, k8s_root=None).build()
+    g_staged = UMIGBuilder(iac_root=repo / "iac", workflows_root=staged_wf, k8s_root=None).build()
+    delta = compute_graph_delta(g_base, g_staged)
+
+    result = SymbolicPolicyVerifier().verify(
+        g_staged,
+        delta,
+        {"role": "student", "user_id": str(uuid.uuid4()), "repository_root": repo},
+    )
+    assert result.sat is False
+    rule_ids = {w.details.get("rule_id", "") for w in result.violations}
+    assert any(rid.startswith("R3_CI_DEPLOYMENT_NAMESPACE") for rid in rule_ids)
+    assert any(rid.startswith("R5_CI_WORKING_DIRECTORY") for rid in rule_ids)
