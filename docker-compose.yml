@@ -29,8 +29,15 @@ services:
       DATABASE_URL: postgresql+asyncpg://idp_user:idp_secret@postgres:5432/idp_db
       CORS_ORIGINS: '["http://localhost:5173"]'
       JWT_SECRET_KEY: dev-secret-key-change-in-production
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      PRELOAD_READ_CONTEXT: ${PRELOAD_READ_CONTEXT:-true}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_ORG: ${GITHUB_ORG:-academic-idp}

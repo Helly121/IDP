@@ -151,6 +151,13 @@ class ToolRegistry:
         """
         return [td.to_gemini_declaration() for td in self.get_all_tools(categories)]
 
+    def get_openai_declarations(self, categories: set[ToolCategory] | None = None) -> list[dict]:
+        """
+        Return tool definitions formatted as OpenAI-compatible tool declarations
+        for Groq, Ollama, OpenRouter, or xAI endpoints.
+        """
+        return [td.to_openai_declaration() for td in self.get_all_tools(categories)]
+
     def get_server_status(self) -> dict[str, Any]:
         """Return status info for all registered servers (for health checks)."""
         return {

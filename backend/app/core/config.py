@@ -51,9 +51,16 @@ class Settings(BaseSettings):
     # Obtain from: Google Cloud Console → APIs & Services → Credentials
     GOOGLE_CLIENT_ID: str = ""
 
-    # ── Google Gemini API ──────────────────────────────────
+    # ── LLM Providers (Gemini / Groq / OpenAI-compatible) ──
+    LLM_PROVIDER: str = "gemini"  # "gemini" | "groq" | "openai_compatible" | "ollama"
     GEMINI_API_KEY: str = ""
     GEMINI_MODEL: str = "gemini-flash-latest"
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "openai/gpt-oss-120b"
+    LLM_BASE_URL: str = ""
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = ""
+    PRELOAD_READ_CONTEXT: bool = True
     AGENT_MAX_ITERATIONS: int = 6
     TOOL_RESULT_MAX_CHARS: int = 4000
     UI_RESULT_MAX_CHARS: int = 20000

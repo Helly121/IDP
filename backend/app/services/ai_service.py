@@ -15,10 +15,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import uuid
 from dataclasses import dataclass
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from app.core.config import settings
@@ -32,6 +34,12 @@ from app.services.context_budget import (
     compact_for_model,
     compact_for_ui,
     compact_chat_history,
+    truncate_head_tail,
+)
+from app.services.llm_adapter import (
+    OpenAICompatibleModel,
+    ProviderRateLimitError,
+    resolve_openai_provider_config,
 )
 
 from app.mcp_servers.base import ToolCategory
@@ -42,6 +50,7 @@ logger = logging.getLogger(__name__)
 
 # Cache one GenerativeModel per frozenset of ToolCategory
 _model_cache: dict[frozenset[ToolCategory], Any] = {}
+_openai_model_cache: dict[tuple[str, str, str, frozenset[ToolCategory]], OpenAICompatibleModel] = {}
 
 
 def _get_gemini_model(categories: frozenset[ToolCategory] | None = None) -> Any:
@@ -82,8 +91,50 @@ def _get_gemini_model(categories: frozenset[ToolCategory] | None = None) -> Any:
     return _model_cache[cat_key]
 
 
+def _get_openai_compatible_model(
+    categories: frozenset[ToolCategory] | None = None,
+    provider_override: str | None = None,
+) -> OpenAICompatibleModel | None:
+    """Build and cache an OpenAI-compatible model (Groq, Ollama, OpenRouter, xAI)."""
+    config = resolve_openai_provider_config(provider_override)
+    if config is None:
+        return None
+    if config.require_api_key and not config.api_key:
+        return None
+    if not config.model_name:
+        return None
+
+    cat_key = categories if categories is not None else frozenset(ToolCategory)
+    cache_key = (config.provider, config.base_url, config.model_name, cat_key)
+    if cache_key not in _openai_model_cache:
+        tool_declarations = registry.get_openai_declarations(set(cat_key))
+        logger.info(
+            "Initializing %s model (%s) for categories %s with %d tools",
+            config.provider,
+            config.model_name,
+            [c.value for c in cat_key],
+            len(tool_declarations),
+        )
+        _openai_model_cache[cache_key] = OpenAICompatibleModel(
+            config=config,
+            tools=tool_declarations,
+            system_instruction=_build_system_prompt(),
+        )
+    return _openai_model_cache[cache_key]
+
+
+def _get_agent_model(categories: frozenset[ToolCategory] | None = None) -> Any:
+    """Select and cache the active LLM model based on settings.LLM_PROVIDER."""
+    provider = (settings.LLM_PROVIDER or "gemini").strip().lower()
+    if provider == "gemini":
+        return _get_gemini_model(categories)
+    return _get_openai_compatible_model(categories, provider)
+
+
 def _is_rate_limit_error(exc: Exception) -> bool:
     """Check if exception represents an HTTP 429 or quota limit exhaustion."""
+    if isinstance(exc, ProviderRateLimitError):
+        return True
     try:
         from google.api_core import exceptions
         if isinstance(exc, exceptions.ResourceExhausted):
@@ -98,9 +149,26 @@ def _is_rate_limit_error(exc: Exception) -> bool:
 
 def _extract_retry_delay(exc: Exception, default_delay: float) -> float:
     """Extract retry delay seconds from exception message or metadata if present."""
-    import re
+    retry_after = getattr(exc, "retry_after", None)
+    if isinstance(retry_after, (int, float)) and retry_after >= 0:
+        return float(retry_after)
+
     msg = str(exc)
-    match = re.search(r"retry[-_\s]?(?:in|after)?[:\s]+([0-9.]+)\s*s?", msg, re.IGNORECASE)
+    compound_match = re.search(
+        r"(?:retry|try again)[-_\s]+(?:in|after)?[:\s]+(?:(\d+)\s*h)?\s*(?:(\d+)\s*m(?!s))?\s*([0-9.]+)\s*(?:s|seconds?)?",
+        msg,
+        re.IGNORECASE,
+    )
+    if compound_match and (compound_match.group(1) or compound_match.group(2)):
+        try:
+            hours = float(compound_match.group(1) or 0)
+            minutes = float(compound_match.group(2) or 0)
+            seconds = float(compound_match.group(3) or 0)
+            return hours * 3600.0 + minutes * 60.0 + seconds
+        except (ValueError, TypeError):
+            pass
+
+    match = re.search(r"(?:retry|try again)[-_\s]?(?:in|after)?[:\s]+([0-9.]+)\s*s?", msg, re.IGNORECASE)
     if match:
         try:
             return float(match.group(1))
@@ -115,6 +183,16 @@ def _extract_retry_delay(exc: Exception, default_delay: float) -> float:
                 except (ValueError, TypeError):
                     pass
     return default_delay
+
+
+def _is_daily_quota_error(exc: Exception) -> bool:
+    """Return True when the provider indicates daily quota exhaustion rather than transient RPM."""
+    if getattr(exc, "is_daily_quota", False):
+        return True
+    msg_lower = str(exc).lower()
+    if any(marker in msg_lower for marker in ("perday", "per day", "requests per day", "tokens per day")):
+        return True
+    return _extract_retry_delay(exc, 0.0) > 120.0
 
 
 async def _send_chat_message_with_retry(
@@ -150,11 +228,13 @@ async def _send_chat_message_with_retry(
             yield (None, resp)
             return
         except Exception as e:
-            if _is_rate_limit_error(e) and retries < max_retries:
+            if _is_rate_limit_error(e) and retries < max_retries and not _is_daily_quota_error(e):
                 retries += 1
                 base_delay = 2.0 ** retries
                 jitter = random.uniform(0.1, 1.0)
                 delay = _extract_retry_delay(e, base_delay + jitter)
+                if delay > 65.0:
+                    raise
                 logger.warning(
                     "LLM rate limited (retry %d/%d). Retrying in %.1f s: %s",
                     retries,
@@ -183,7 +263,102 @@ Key Rules:
 1. Mutating tools trigger HITL approval. Inform the user when actions are queued.
 2. Terraform apply is NOT an MCP capability; deployments occur via approved CI/CD.
 3. Keep Terraform scoped to iac/ and workflows to .github/workflows/.
-4. Be concise, validate configurations, and never expose secrets or credentials."""
+4. Use preloaded quota and workspace context first; batch independent tool calls in one turn.
+5. Be concise, validate configurations, and never expose secrets or credentials."""
+
+
+def _list_relative_files(root: Path, *, limit: int = 35, ignore_terraform: bool = False) -> list[str]:
+    """List sorted relative file paths under root, bounded to preserve token budget."""
+    if not root.exists() or not root.is_dir():
+        return []
+    found: list[str] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root).as_posix()
+        if ignore_terraform and (
+            rel.startswith(".terraform/")
+            or "/.terraform/" in rel
+            or rel.endswith(".tfstate")
+            or rel.endswith(".tfstate.backup")
+        ):
+            continue
+        found.append(rel)
+        if len(found) >= limit:
+            break
+    return found
+
+
+def _build_preloaded_read_context(
+    *,
+    current_user: User | None,
+    projects: list[Project],
+    approved_replica_escalation: int | None,
+    selected_categories: set[ToolCategory],
+) -> str:
+    """
+    Build compact initial read context server-side before Call #1 so the LLM
+    does not waste 2-3 API round-trips on `policy_get_user_role` and file listings.
+    """
+    from app.mcp_servers.policy_server import (
+        GUIDE_MAX_REPLICAS,
+        STUDENT_MAX_PROJECTS,
+        STUDENT_MAX_REPLICAS,
+    )
+
+    sections: list[str] = []
+
+    total_replicas = 0
+    for project in projects:
+        if project.deployments:
+            latest = max(project.deployments, key=lambda d: d.created_at)
+            total_replicas += int(latest.replicas or 0)
+    role_name = current_user.role.value if current_user else "unknown"
+    quota_parts = [
+        f"role={role_name}",
+        f"project_count={len(projects)}",
+        f"total_replicas={total_replicas}",
+        f"student_limits=(max_replicas={STUDENT_MAX_REPLICAS}, max_projects={STUDENT_MAX_PROJECTS})",
+        f"guide_max_replicas={GUIDE_MAX_REPLICAS}",
+    ]
+    if approved_replica_escalation is not None:
+        quota_parts.append(f"approved_replica_escalation={approved_replica_escalation}")
+    sections.append("[Preloaded Policy & Quota Snapshot]\n" + ", ".join(quota_parts))
+
+    if ToolCategory.TERRAFORM in selected_categories:
+        iac_root = settings.resolve_iac_dir()
+        iac_files = _list_relative_files(iac_root, limit=35, ignore_terraform=True)
+        if iac_files:
+            tf_block = "[Preloaded iac/ Workspace Files]\n" + "\n".join(f"- {f}" for f in iac_files)
+            main_tf = iac_root / "environments" / "dev" / "main.tf"
+            if main_tf.exists() and main_tf.is_file():
+                try:
+                    raw_main = main_tf.read_text(encoding="utf-8", errors="replace")
+                    tf_block += (
+                        "\n[Preloaded iac/environments/dev/main.tf excerpt]\n"
+                        + truncate_head_tail(raw_main, 1200, tool_name="terraform_get_file")
+                    )
+                except OSError:
+                    pass
+            sections.append(tf_block)
+
+    if ToolCategory.CICD in selected_categories:
+        wf_root = settings.resolve_workflows_dir()
+        wf_files = _list_relative_files(wf_root, limit=25)
+        if wf_files:
+            sections.append(
+                "[Preloaded .github/workflows/ Files]\n" + "\n".join(f"- {f}" for f in wf_files)
+            )
+
+    if ToolCategory.KUBERNETES in selected_categories or ToolCategory.ARGOCD in selected_categories:
+        k8s_root = settings.resolve_k8s_dir()
+        k8s_files = _list_relative_files(k8s_root, limit=25)
+        if k8s_files:
+            sections.append(
+                "[Preloaded k8s/ Manifest Files]\n" + "\n".join(f"- {f}" for f in k8s_files)
+            )
+
+    return "\n\n".join(sections)
 
 async def run_agent_stream(
     message: str,
@@ -213,12 +388,20 @@ async def run_agent_stream(
     cat_key = frozenset(selected_categories)
 
     if model is None:
-        model = _get_gemini_model(cat_key)
+        model = _get_agent_model(cat_key)
 
     if model is None:
+        provider = (settings.LLM_PROVIDER or "gemini").strip().lower()
+        missing_hint = (
+            "GROQ_API_KEY"
+            if provider == "groq"
+            else "GEMINI_API_KEY"
+            if provider == "gemini"
+            else "LLM_BASE_URL / LLM_API_KEY"
+        )
         yield AgentEvent(
             type=AgentEventType.ERROR,
-            data={"message": "AI agent is not available. Please configure GEMINI_API_KEY."},
+            data={"message": f"AI agent is not available. Please configure {missing_hint}."},
             timestamp=now(),
         ).to_sse()
         return
@@ -296,6 +479,16 @@ async def run_agent_stream(
             f"framework={target_project.framework or 'not specified'}, "
             f"{deployment_context(target_project)}"
         )
+
+    if settings.PRELOAD_READ_CONTEXT:
+        preloaded = _build_preloaded_read_context(
+            current_user=current_user,
+            projects=projects,
+            approved_replica_escalation=approved_replica_escalation,
+            selected_categories=selected_categories,
+        )
+        if preloaded:
+            context_parts.append("\n" + preloaded)
 
     try:
         # Start a chat session for multi-turn tool calling
@@ -819,9 +1012,14 @@ async def run_agent_stream(
     except Exception as e:
         if _is_rate_limit_error(e):
             logger.error("AI quota exhausted: %s", e)
+            err_msg = (
+                "AI daily quota was reached for the active provider. Switch LLM_PROVIDER/model or try again after reset."
+                if _is_daily_quota_error(e)
+                else "AI quota was reached. Please wait a moment or try again later."
+            )
             yield AgentEvent(
                 type=AgentEventType.ERROR,
-                data={"message": "AI quota was reached. Please wait a moment or try again later."},
+                data={"message": err_msg},
                 timestamp=now(),
             ).to_sse()
             return

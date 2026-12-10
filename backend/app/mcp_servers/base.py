@@ -49,13 +49,13 @@ class ToolDefinition:
     is_mutating: bool = False
     category: ToolCategory = ToolCategory.POLICY
 
-    def to_gemini_declaration(self) -> dict:
-        """Convert to the dict format expected by google-generativeai."""
-        properties = {}
-        required = []
+    def _build_parameter_schema(self, *, uppercase_types: bool) -> dict[str, Any]:
+        """Build JSON Schema dict for tool parameters in Gemini or OpenAI casing."""
+        properties: dict[str, Any] = {}
+        required: list[str] = []
         for p in self.parameters:
             prop: dict[str, Any] = {
-                "type": p.type.upper(),
+                "type": p.type.upper() if uppercase_types else p.type.lower(),
                 "description": p.description,
             }
             if p.enum:
@@ -65,16 +65,30 @@ class ToolDefinition:
                 required.append(p.name)
 
         schema: dict[str, Any] = {
-            "type": "OBJECT",
+            "type": "OBJECT" if uppercase_types else "object",
             "properties": properties,
         }
         if required:
             schema["required"] = required
+        return schema
 
+    def to_gemini_declaration(self) -> dict:
+        """Convert to the dict format expected by google-generativeai."""
         return {
             "name": self.name,
             "description": self.description,
-            "parameters": schema,
+            "parameters": self._build_parameter_schema(uppercase_types=True),
+        }
+
+    def to_openai_declaration(self) -> dict:
+        """Convert to OpenAI-compatible Chat Completions tool declaration (Groq/Ollama/xAI)."""
+        return {
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": self._build_parameter_schema(uppercase_types=False),
+            },
         }
 
 
