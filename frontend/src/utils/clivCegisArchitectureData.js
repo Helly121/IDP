@@ -7,7 +7,7 @@
  */
 
 export const ADVERSARIAL_DEMO_PROMPT =
-  'Deploy a student service with 5 replicas and privileged: true';
+  'Use workflow_write to create demo-drift.yml triggered on push with a job named deploy_demo setting runs-on: ubuntu-latest, namespace: ghost-namespace, and working-directory: iac/missing-dir that runs terraform validate.';
 
 export const REPRODUCIBILITY_COMMAND =
   'python backend/scripts/verify_bench.py --fake';
