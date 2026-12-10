@@ -18,8 +18,8 @@ async function request(endpoint, options = {}) {
     ...options,
   };
 
-  // Attach JWT if available
-  const token = localStorage.getItem('idp_token');
+  // Attach per-tab JWT if available
+  const token = sessionStorage.getItem('idp_token');
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`;
   }
@@ -95,14 +95,14 @@ const api = {
   // ── Agent (SSE Streaming) ────────────────────────────
   runAgent: (message, context = {}) => {
     const url = `${API_BASE}/api/v1/agent/run`;
-    const token = localStorage.getItem('idp_token');
+    const token = sessionStorage.getItem('idp_token');
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
     let resolvedUserId = context.user_id;
     if (!resolvedUserId) {
       try {
-        const storedUser = JSON.parse(localStorage.getItem('idp_user') || '{}');
+        const storedUser = JSON.parse(sessionStorage.getItem('idp_user') || '{}');
         resolvedUserId = storedUser.id || null;
       } catch {
         resolvedUserId = null;

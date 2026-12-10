@@ -10,7 +10,8 @@
  *   - logout        : Clear session and state
  *   - refreshUser   : Re-fetch latest user record from /auth/me
  *
- * State is persisted in localStorage so sessions survive page reloads.
+ * State is persisted per-tab in sessionStorage so multiple accounts can stay
+ * signed in simultaneously in separate browser tabs.
  * Use the `useAuth()` hook anywhere inside <AuthProvider>.
  */
 
@@ -19,10 +20,10 @@ import api from '../api/client';
 
 const AuthContext = createContext(null);
 
-/** Read a value from localStorage, returning null on any parse error. */
+/** Read a value from sessionStorage, returning null on any parse error. */
 function safeRead(key) {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = sessionStorage.getItem(key);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -31,7 +32,7 @@ function safeRead(key) {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => safeRead('idp_user'));
-  const [token, setToken] = useState(() => localStorage.getItem('idp_token'));
+  const [token, setToken] = useState(() => sessionStorage.getItem('idp_token'));
   const [loading, setLoading] = useState(true);
   const [googleConfig, setGoogleConfig] = useState({
     enabled: false,
@@ -71,14 +72,14 @@ export function AuthProvider({ children }) {
         .then((userData) => {
           if (mounted) {
             setUser(userData);
-            localStorage.setItem('idp_user', JSON.stringify(userData));
+            sessionStorage.setItem('idp_user', JSON.stringify(userData));
           }
         })
         .catch(() => {
           // Token invalid or expired
           if (mounted) {
-            localStorage.removeItem('idp_token');
-            localStorage.removeItem('idp_user');
+            sessionStorage.removeItem('idp_token');
+            sessionStorage.removeItem('idp_user');
             setToken(null);
             setUser(null);
           }
@@ -98,16 +99,16 @@ export function AuthProvider({ children }) {
    */
   const login = useCallback((tokenData) => {
     const { access_token, user: userData } = tokenData;
-    localStorage.setItem('idp_token', access_token);
-    localStorage.setItem('idp_user', JSON.stringify(userData));
+    sessionStorage.setItem('idp_token', access_token);
+    sessionStorage.setItem('idp_user', JSON.stringify(userData));
     setToken(access_token);
     setUser(userData);
   }, []);
 
-  /** Clear the session from memory and localStorage. */
+  /** Clear the session from memory and sessionStorage. */
   const logout = useCallback(() => {
-    localStorage.removeItem('idp_token');
-    localStorage.removeItem('idp_user');
+    sessionStorage.removeItem('idp_token');
+    sessionStorage.removeItem('idp_user');
     setToken(null);
     setUser(null);
   }, []);
@@ -116,7 +117,7 @@ export function AuthProvider({ children }) {
     try {
       const updated = await api.getMe();
       setUser(updated);
-      localStorage.setItem('idp_user', JSON.stringify(updated));
+      sessionStorage.setItem('idp_user', JSON.stringify(updated));
       return updated;
     } catch {
       return null;

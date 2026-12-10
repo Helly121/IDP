@@ -192,11 +192,11 @@ export default function LoginPage() {
           )}
 
           <div className="form-group">
-            <label htmlFor="email">Email Address</label>
+            <label htmlFor="email">{isRegister ? 'Email Address' : 'Email or Username'}</label>
             <input
               id="email"
-              type="email"
-              placeholder="student@university.edu"
+              type={isRegister ? 'email' : 'text'}
+              placeholder={isRegister ? 'student@university.edu' : 'student@university.edu or admin'}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -213,7 +213,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              minLength={6}
+              minLength={isRegister ? 6 : undefined}
               autoComplete={isRegister ? 'new-password' : 'current-password'}
             />
           </div>

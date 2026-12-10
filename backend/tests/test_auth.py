@@ -464,3 +464,24 @@ async def test_delete_project_authorization_and_cascade(client: AsyncClient, tes
     test_db_session.expire_all()
     assert await test_db_session.get(Project, proj.id) is None
     assert await test_db_session.get(Deployment, dep.id) is None
+
+
+@pytest.mark.asyncio
+async def test_admin_username_login_flow(client: AsyncClient, test_db_session):
+    admin = User(
+        email="admin",
+        full_name="Platform Admin",
+        role=UserRole.ADMIN,
+        hashed_password=hash_password("admin"),
+    )
+    test_db_session.add(admin)
+    await test_db_session.flush()
+
+    resp = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin", "password": "admin"},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["user"]["email"] == "admin"
+    assert data["user"]["role"] == "admin"

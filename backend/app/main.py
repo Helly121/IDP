@@ -13,13 +13,16 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import select
 
 from app.core.config import settings
-from app.core.database import init_db, close_db
+from app.core.database import async_session_factory, init_db, close_db
+from app.core.security import hash_password
 from app.api.v1.router import api_router
 
 # Ensure models are imported so Base.metadata knows about them
 import app.models  # noqa: F401
+from app.models.user import User, UserRole
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -31,6 +34,22 @@ async def lifespan(app: FastAPI):
     logger.info("🚀 Starting Academic IDP Backend v%s...", settings.APP_VERSION)
     await init_db()
     logger.info("🗄 Database tables created/verified")
+
+    async with async_session_factory() as db:
+        existing_admin = (
+            await db.execute(select(User).where(User.email == "admin"))
+        ).scalar_one_or_none()
+        if existing_admin is None:
+            db.add(
+                User(
+                    email="admin",
+                    full_name="Platform Admin",
+                    role=UserRole.ADMIN,
+                    hashed_password=hash_password("admin"),
+                )
+            )
+            await db.commit()
+            logger.info("👤 Seeded default admin account ('admin')")
 
     # Initialize MCP Tool Registry
     from app.mcp_servers.registry import registry

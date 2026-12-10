@@ -20,7 +20,7 @@ class UserCreate(BaseModel):
 
 
 class UserLogin(BaseModel):
-    email: EmailStr
+    email: str = Field(..., min_length=1)
     password: str
 
 
@@ -31,7 +31,7 @@ class RoleUpdate(BaseModel):
 
 class UserResponse(BaseModel):
     id: UUID
-    email: EmailStr
+    email: str
     full_name: str | None = None
     role: UserRole
     created_at: datetime
