@@ -236,11 +236,13 @@ export default function AgentPage() {
   const [currentEvents, setCurrentEvents] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [actionStatuses, setActionStatuses] = useState({});
+  const [quotaCooldown, setQuotaCooldown] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const actionMetaRef = useRef({});
   const resumedActionIdsRef = useRef(new Set());
   const isStreamingRef = useRef(false);
+  const quotaRetryCountRef = useRef(0);
 
   useEffect(() => {
     if (requestedPrompt) {
@@ -333,6 +335,24 @@ export default function AgentPage() {
           setHistory((prev) => [...prev, { role: 'agent', events: streamAccumulator }]);
         }
         setCurrentEvents([]);
+
+        const quotaError = streamAccumulator.find(
+          (ev) =>
+            ev.type === 'error' &&
+            /ai quota was reached/i.test(ev.data?.message || '') &&
+            !/daily quota/i.test(ev.data?.message || '')
+        );
+        if (quotaError && quotaRetryCountRef.current < 2) {
+          quotaRetryCountRef.current += 1;
+          setQuotaCooldown({
+            secondsLeft: 60,
+            prompt: promptToSend,
+            rootPrompt,
+            noticeText: 'Waited 60s for AI quota reset — retrying automatically',
+          });
+        } else if (!quotaError) {
+          quotaRetryCountRef.current = 0;
+        }
       } catch (err) {
         const errorEvent = {
           type: 'error',
@@ -340,6 +360,19 @@ export default function AgentPage() {
         };
         setHistory((prev) => [...prev, { role: 'agent', events: [errorEvent] }]);
         setCurrentEvents([]);
+        if (
+          /429|quota|rate limit/i.test(err.message || '') &&
+          !/daily quota/i.test(err.message || '') &&
+          quotaRetryCountRef.current < 2
+        ) {
+          quotaRetryCountRef.current += 1;
+          setQuotaCooldown({
+            secondsLeft: 60,
+            prompt: promptToSend,
+            rootPrompt,
+            noticeText: 'Waited 60s for AI quota reset — retrying automatically',
+          });
+        }
       } finally {
         isStreamingRef.current = false;
         setIsStreaming(false);
@@ -447,12 +480,40 @@ export default function AgentPage() {
     return () => clearTimeout(timer);
   }, [actionStatuses, isStreaming, streamAgentMessage]);
 
+  useEffect(() => {
+    if (!quotaCooldown) return;
+
+    if (quotaCooldown.secondsLeft > 0) {
+      const tickTimer = setTimeout(() => {
+        setQuotaCooldown((prev) =>
+          prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null
+        );
+      }, 1000);
+      return () => clearTimeout(tickTimer);
+    }
+
+    const retryTarget = quotaCooldown;
+    const retryTimer = setTimeout(() => {
+      setQuotaCooldown(null);
+      if (!isStreamingRef.current) {
+        streamAgentMessage(retryTarget.prompt, {
+          appendUserTurn: false,
+          rootPrompt: retryTarget.rootPrompt,
+          noticeText: retryTarget.noticeText,
+        });
+      }
+    }, 0);
+    return () => clearTimeout(retryTimer);
+  }, [quotaCooldown, streamAgentMessage]);
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     if (!input.trim() || isStreaming) return;
 
     const userMessage = input.trim();
     setInput('');
+    setQuotaCooldown(null);
+    quotaRetryCountRef.current = 0;
     await streamAgentMessage(userMessage, { appendUserTurn: true, rootPrompt: userMessage });
   };
 
@@ -557,6 +618,26 @@ export default function AgentPage() {
         {currentEvents.map((event, i) => (
           <AgentMessage key={`active-${i}`} event={event} />
         ))}
+
+        {quotaCooldown && (
+          <div className="agent-msg agent-msg-cooldown">
+            <span className="agent-msg-icon">{EventIcons.thinking}</span>
+            <div className="agent-msg-body">
+              <span className="agent-msg-label">Quota Cooldown (1 min)</span>
+              <p>
+                AI quota reached — retrying automatically in{' '}
+                <strong>{quotaCooldown.secondsLeft}s</strong> without another prompt...
+              </p>
+              <button
+                type="button"
+                className="btn-expand cooldown-cancel-btn"
+                onClick={() => setQuotaCooldown(null)}
+              >
+                Cancel auto-retry
+              </button>
+            </div>
+          </div>
+        )}
 
         <div ref={messagesEndRef} />
       </div>

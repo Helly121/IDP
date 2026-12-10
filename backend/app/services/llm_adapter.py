@@ -8,6 +8,7 @@ CEGIS verification, and all unit-test mocks operate identically across providers
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import re
@@ -215,6 +216,13 @@ class OpenAICompatibleChat:
 
     async def send_message_async(self, content: Any) -> protos.GenerateContentResponse:
         """Send a turn to the OpenAI-compatible API and normalize into `GenerateContentResponse`."""
+        snapshot_messages = copy.deepcopy(self._messages)
+        snapshot_pending = {k: list(v) for k, v in self._pending_tool_call_ids.items()}
+
+        def _rollback_outgoing() -> None:
+            self._messages = snapshot_messages
+            self._pending_tool_call_ids = snapshot_pending
+
         self._append_outgoing_content(content)
 
         headers = {"Content-Type": "application/json"}
@@ -231,38 +239,42 @@ class OpenAICompatibleChat:
             payload["tool_choice"] = "auto"
 
         url = f"{self._config.base_url}/chat/completions"
-        async with httpx.AsyncClient(timeout=self._timeout) as client:
-            for attempt in range(2):
-                try:
-                    resp = await client.post(url, headers=headers, json=payload)
-                    break
-                except (httpx.TimeoutException, httpx.TransportError):
-                    if attempt == 1:
-                        raise
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout) as client:
+                for attempt in range(2):
+                    try:
+                        resp = await client.post(url, headers=headers, json=payload)
+                        break
+                    except (httpx.TimeoutException, httpx.TransportError):
+                        if attempt == 1:
+                            raise
 
-        if resp.status_code == 429:
-            body_text = resp.text or "429 Too Many Requests"
-            retry_after = _parse_retry_after_header_or_body(resp.headers, body_text)
-            if retry_after is not None and retry_after <= 60.0:
-                # Add a small buffer so the next call does not hit the exact boundary reset.
-                retry_after = retry_after + 1.0
-            is_daily = "per day" in body_text.lower() or "rpd" in body_text.lower() or "tokens per day" in body_text.lower()
-            raise ProviderRateLimitError(
-                f"{self._config.provider} rate limit (429): {body_text}",
-                status_code=429,
-                retry_after=retry_after,
-                is_daily_quota=is_daily,
-            )
+            if resp.status_code == 429:
+                body_text = resp.text or "429 Too Many Requests"
+                retry_after = _parse_retry_after_header_or_body(resp.headers, body_text)
+                if retry_after is not None and retry_after <= 60.0:
+                    # Add a small buffer so the next call does not hit the exact boundary reset.
+                    retry_after = retry_after + 1.0
+                is_daily = "per day" in body_text.lower() or "rpd" in body_text.lower() or "tokens per day" in body_text.lower()
+                raise ProviderRateLimitError(
+                    f"{self._config.provider} rate limit (429): {body_text}",
+                    status_code=429,
+                    retry_after=retry_after,
+                    is_daily_quota=is_daily,
+                )
 
-        if resp.status_code >= 400:
-            raise RuntimeError(
-                f"{self._config.provider} API error ({resp.status_code}): {resp.text[:500]}"
-            )
+            if resp.status_code >= 400:
+                raise RuntimeError(
+                    f"{self._config.provider} API error ({resp.status_code}): {resp.text[:500]}"
+                )
 
-        data = resp.json()
-        choices = data.get("choices") or []
-        if not choices:
-            raise RuntimeError(f"{self._config.provider} API returned no choices")
+            data = resp.json()
+            choices = data.get("choices") or []
+            if not choices:
+                raise RuntimeError(f"{self._config.provider} API returned no choices")
+        except Exception:
+            _rollback_outgoing()
+            raise
 
         message = choices[0].get("message") or {}
         text_content = message.get("content") or ""

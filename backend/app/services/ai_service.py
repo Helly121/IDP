@@ -198,20 +198,19 @@ def _is_daily_quota_error(exc: Exception) -> bool:
 async def _send_chat_message_with_retry(
     chat: Any,
     content: Any,
-    max_retries: int = 2,
+    max_retries: int = 3,
 ) -> AsyncGenerator[tuple[str | None, Any | None], None]:
     """
     Send message asynchronously using SDK async method (chat.send_message_async),
     with thread pool fallback for synchronous chats.
 
-    Handles quota errors (HTTP 429 / ResourceExhausted) by retrying at most 2 times
-    with exponential backoff plus jitter, honoring any specified retry delay.
+    Handles quota/rate-limit errors (HTTP 429 / ResourceExhausted) by waiting an
+    exact cooldown (default 60s) before automatically retrying without dropping context.
     Yields (sse_event_string, None) during retry waits so callers can stream THINKING events live.
     Yields (None, response) when successful.
     """
     import asyncio
     import inspect
-    import random
 
     retries = 0
     while True:
@@ -230,13 +229,13 @@ async def _send_chat_message_with_retry(
         except Exception as e:
             if _is_rate_limit_error(e) and retries < max_retries and not _is_daily_quota_error(e):
                 retries += 1
-                base_delay = 2.0 ** retries
-                jitter = random.uniform(0.1, 1.0)
-                delay = _extract_retry_delay(e, base_delay + jitter)
-                if delay > 65.0:
+                cooldown = float(getattr(settings, "RATE_LIMIT_COOLDOWN_SECONDS", 60.0) or 60.0)
+                extracted = _extract_retry_delay(e, cooldown)
+                if extracted > 120.0:
                     raise
+                delay = cooldown
                 logger.warning(
-                    "LLM rate limited (retry %d/%d). Retrying in %.1f s: %s",
+                    "LLM rate limited (retry %d/%d). Waiting %.1f s before retry: %s",
                     retries,
                     max_retries,
                     delay,
@@ -245,7 +244,9 @@ async def _send_chat_message_with_retry(
                 yield (
                     AgentEvent(
                         type=AgentEventType.THINKING,
-                        data={"message": f"Rate limited, retrying in {delay:.1f} s"},
+                        data={
+                            "message": f"AI quota was reached. Waiting {int(round(delay))}s before automatic retry ({retries}/{max_retries})..."
+                        },
                         timestamp=datetime.now(timezone.utc),
                     ).to_sse(),
                     None,

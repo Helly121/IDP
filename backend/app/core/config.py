@@ -61,6 +61,7 @@ class Settings(BaseSettings):
     LLM_API_KEY: str = ""
     LLM_MODEL: str = ""
     PRELOAD_READ_CONTEXT: bool = True
+    RATE_LIMIT_COOLDOWN_SECONDS: float = 60.0
     AGENT_MAX_ITERATIONS: int = 6
     TOOL_RESULT_MAX_CHARS: int = 4000
     UI_RESULT_MAX_CHARS: int = 20000

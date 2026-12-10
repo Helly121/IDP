@@ -488,6 +488,21 @@
   padding: 4px 12px;
 }
 
+.agent-msg-cooldown {
+  background: rgba(251, 146, 60, 0.08);
+  border: 1px solid rgba(251, 146, 60, 0.25);
+  border-radius: 16px;
+  padding: 14px 16px;
+}
+
+.agent-msg-cooldown .agent-msg-label {
+  color: #fb923c;
+}
+
+.cooldown-cancel-btn {
+  margin-top: 8px;
+}
+
 .approval-details {
   display: flex;
   align-items: center;
