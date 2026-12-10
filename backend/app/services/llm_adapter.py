@@ -157,20 +157,33 @@ class OpenAICompatibleChat:
 
     def _compact_older_tool_messages(self) -> None:
         """
-        Replace older `tool` role outputs with compact 200-char stubs before
-        appending a new turn's tool responses, keeping TPM usage low (Groq 8K TPM).
+        Replace older `tool` role outputs and older `assistant` tool_call payloads
+        with compact stubs before appending the latest turn's tool responses,
+        keeping TPM usage low (Groq 8K TPM) while keeping the previous turn intact.
         """
-        for msg in self._messages:
-            if msg.get("role") != "tool":
-                continue
-            content = str(msg.get("content") or "")
-            if content.startswith("[") and "(older turn output compacted)]" in content:
-                continue
-            if len(content) <= 220:
-                continue
-            tool_name = msg.get("name") or "tool"
-            snippet = content[:200].replace("\n", " ").replace('"', "'")
-            msg["content"] = f"[{tool_name}: {snippet}... (older turn output compacted)]"
+        last_assistant_idx = max(
+            (i for i, m in enumerate(self._messages) if m.get("role") == "assistant"),
+            default=-1,
+        )
+        for idx, msg in enumerate(self._messages):
+            role = msg.get("role")
+            if role == "tool":
+                content = str(msg.get("content") or "")
+                if content.startswith("[") and "(older turn output compacted)]" in content:
+                    continue
+                if len(content) <= 220:
+                    continue
+                tool_name = msg.get("name") or "tool"
+                snippet = content[:200].replace("\n", " ").replace('"', "'")
+                msg["content"] = f"[{tool_name}: {snippet}... (older turn output compacted)]"
+            elif role == "assistant" and idx < last_assistant_idx:
+                for tc in msg.get("tool_calls") or []:
+                    fn = tc.get("function")
+                    if not isinstance(fn, dict):
+                        continue
+                    raw_args = fn.get("arguments")
+                    if isinstance(raw_args, str) and len(raw_args) > 350:
+                        fn["arguments"] = '{"_compacted":true}'
 
     def _append_outgoing_content(self, content: Any) -> None:
         """Append either the initial user prompt string or tool response parts."""
@@ -219,7 +232,13 @@ class OpenAICompatibleChat:
 
         url = f"{self._config.base_url}/chat/completions"
         async with httpx.AsyncClient(timeout=self._timeout) as client:
-            resp = await client.post(url, headers=headers, json=payload)
+            for attempt in range(2):
+                try:
+                    resp = await client.post(url, headers=headers, json=payload)
+                    break
+                except (httpx.TimeoutException, httpx.TransportError):
+                    if attempt == 1:
+                        raise
 
         if resp.status_code == 429:
             body_text = resp.text or "429 Too Many Requests"

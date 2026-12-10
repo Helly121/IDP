@@ -183,6 +183,8 @@ function AgentMessage({ event }) {
 export default function AgentPage() {
   const [searchParams] = useSearchParams();
   const requestedPrompt = searchParams.get('prompt') || '';
+  const requestedServiceId = searchParams.get('serviceId') || null;
+  const requestedServiceName = searchParams.get('serviceName') || '';
   const [inputOverride, setInputOverride] = useState(null);
   const input = inputOverride?.key === requestedPrompt ? inputOverride.value : requestedPrompt;
   const setInput = (value) => setInputOverride({ key: requestedPrompt, value });
@@ -219,7 +221,9 @@ export default function AgentPage() {
     const streamAccumulator = [];
 
     try {
-      const response = await api.runAgent(userMessage);
+      const response = await api.runAgent(userMessage, {
+        project_id: requestedServiceId,
+      });
 
       if (!response.ok) {
         let errMsg = `Request failed with status ${response.status}`;
@@ -317,6 +321,7 @@ export default function AgentPage() {
               ) : (
                 <><span className="status-dot online" /> Online</>
               )}
+              {requestedServiceName && ` • ${requestedServiceName}`}
             </span>
           </div>
         </div>
