@@ -89,6 +89,14 @@ class Settings(BaseSettings):
     BLAST_RADIUS_GAMMA: float = 0.65
     BLAST_RADIUS_BLOCK_THRESHOLD: float = 90.0
 
+    def resolve_iac_dir(self) -> Path:
+        """Resolve the Terraform IaC directory with local repo fallbacks."""
+        return resolve_dir_with_fallback(self.IAC_DIR, "iac")
+
+    def resolve_workflows_dir(self) -> Path:
+        """Resolve the GitHub Actions workflows directory with local repo fallbacks."""
+        return resolve_dir_with_fallback(self.WORKFLOWS_DIR, ".github", "workflows")
+
     def resolve_k8s_dir(self) -> Path:
         """Resolve the Kubernetes manifests directory with local repo fallbacks."""
         return resolve_dir_with_fallback(self.K8S_DIR, "k8s")

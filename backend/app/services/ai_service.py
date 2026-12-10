@@ -480,17 +480,20 @@ async def run_agent_stream(
             f"{deployment_context(target_project)}"
         )
 
-    if settings.PRELOAD_READ_CONTEXT:
-        preloaded = _build_preloaded_read_context(
-            current_user=current_user,
-            projects=projects,
-            approved_replica_escalation=approved_replica_escalation,
-            selected_categories=selected_categories,
-        )
-        if preloaded:
-            context_parts.append("\n" + preloaded)
-
     try:
+        if settings.PRELOAD_READ_CONTEXT:
+            try:
+                preloaded = _build_preloaded_read_context(
+                    current_user=current_user,
+                    projects=projects,
+                    approved_replica_escalation=approved_replica_escalation,
+                    selected_categories=selected_categories,
+                )
+                if preloaded:
+                    context_parts.append("\n" + preloaded)
+            except Exception:
+                logger.warning("Failed to preload initial read context; continuing without it", exc_info=True)
+
         # Start a chat session for multi-turn tool calling
         chat = model.start_chat(history=[])
         response = None
