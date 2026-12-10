@@ -189,6 +189,7 @@ async def google_auth(body: GoogleAuthRequest, db: AsyncSession = Depends(get_db
             body.id_token,
             google_requests.Request(),
             settings.GOOGLE_CLIENT_ID,
+            clock_skew_in_seconds=60,
         )
     except Exception as exc:
         logger.warning("Google token verification failed: %s", exc)
