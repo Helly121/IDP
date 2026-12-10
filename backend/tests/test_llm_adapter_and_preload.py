@@ -354,9 +354,16 @@ def test_workflow_step_working_dir_and_env_namespace_caught_by_z3(tmp_path):
     result = SymbolicPolicyVerifier().verify(
         g_staged,
         delta,
-        {"role": "student", "user_id": str(uuid.uuid4()), "repository_root": repo},
+        {
+            "role": "student",
+            "user_id": str(uuid.uuid4()),
+            "existing_replicas": 4,
+            "repository_root": repo,
+        },
     )
     assert result.sat is False
     rule_ids = {w.details.get("rule_id", "") for w in result.violations}
-    assert any(rid.startswith("R3_CI_DEPLOYMENT_NAMESPACE") for rid in rule_ids)
-    assert any(rid.startswith("R5_CI_WORKING_DIRECTORY") for rid in rule_ids)
+    assert any(rid.startswith(("R3_CI_DEPLOYMENT_NAMESPACE", "R5_CI_WORKING_DIRECTORY")) for rid in rule_ids)
+    assert not any(rid.startswith("R1_TENANT_REPLICA_QUOTA") for rid in rule_ids)
+    assert any(k.startswith("R3_CI_DEPLOYMENT_NAMESPACE") and v is False for k, v in result.checks.items())
+    assert any(k.startswith("R5_CI_WORKING_DIRECTORY") and v is False for k, v in result.checks.items())

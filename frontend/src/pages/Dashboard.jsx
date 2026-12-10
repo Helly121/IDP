@@ -106,6 +106,9 @@ export default function Dashboard() {
   const [projects, setProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
+  const [deleteError, setDeleteError] = useState('');
 
   const activeServicesCount = useMemo(() => countActiveServices(projects), [projects]);
   const estimatedHoursSaved = useMemo(() => calculateTotalHoursSaved(activeServicesCount), [activeServicesCount]);
@@ -166,6 +169,20 @@ export default function Dashboard() {
     loadProjects();
   };
 
+  const handleDeleteProject = async (projectId) => {
+    setDeletingId(projectId);
+    setDeleteError('');
+    try {
+      await api.deleteProject(projectId);
+      setProjects((prev) => prev.filter((item) => item.id !== projectId));
+      setConfirmDeleteId(null);
+    } catch (err) {
+      setDeleteError(err.message || 'Unable to delete service.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   return (
     <div className="dash-root">
       {/* ── SECTION 1: Exact Spotify Portal Hero Ring ──────────── */}
@@ -219,6 +236,12 @@ export default function Dashboard() {
           )}
         </div>
 
+        {deleteError && (
+          <div className="services-state services-state-error" role="alert">
+            <p>{deleteError}</p>
+          </div>
+        )}
+
         {loadingProjects ? (
           <div className="services-state" role="status">Loading your services...</div>
         ) : projectsError ? (
@@ -269,12 +292,50 @@ export default function Dashboard() {
                   </div>
                 </div>
 
-                <Link
-                  className="service-mentor-link"
-                  to={`/agent?serviceId=${encodeURIComponent(project.id)}&serviceName=${encodeURIComponent(project.service_name)}`}
-                >
-                  Manage with AI Mentor
-                </Link>
+                <div className="service-card-actions">
+                  <Link
+                    className="service-mentor-link"
+                    to={`/agent?serviceId=${encodeURIComponent(project.id)}&serviceName=${encodeURIComponent(project.service_name)}`}
+                  >
+                    Manage with AI Mentor
+                  </Link>
+
+                  {confirmDeleteId === project.id ? (
+                    <div className="service-delete-confirm">
+                      <button
+                        type="button"
+                        className="btn-delete-confirm"
+                        onClick={() => handleDeleteProject(project.id)}
+                        disabled={deletingId === project.id}
+                      >
+                        {deletingId === project.id ? 'Deleting...' : 'Confirm'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-delete-cancel"
+                        onClick={() => {
+                          setConfirmDeleteId(null);
+                          setDeleteError('');
+                        }}
+                        disabled={deletingId === project.id}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-delete-service"
+                      onClick={() => {
+                        setConfirmDeleteId(project.id);
+                        setDeleteError('');
+                      }}
+                      aria-label={`Delete service ${project.service_name}`}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
               </article>
             ))}
           </div>

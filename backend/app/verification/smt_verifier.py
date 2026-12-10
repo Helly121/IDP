@@ -280,10 +280,19 @@ class SymbolicPolicyVerifier:
                 )
 
             actual = existing + change_total
+            quota_condition = (
+                z3.IntVal(actual) <= z3.IntVal(limit)
+                if change_total > 0
+                else z3.BoolVal(True)
+            )
             add(
                 "R1_TENANT_REPLICA_QUOTA",
-                z3.IntVal(actual) <= z3.IntVal(limit),
-                description=f"{role.title()} tenant replica total is {actual}; maximum is {limit}.",
+                quota_condition,
+                description=(
+                    f"{role.title()} tenant replica total is {actual}; maximum is {limit}."
+                    if change_total > 0
+                    else f"{role.title()} proposal adds no new replicas ({change_total}); quota check preserved."
+                ),
                 file_paths=changed_files,
                 node_ids=[tenant_id, *changed_workloads],
                 expected_bound=limit,

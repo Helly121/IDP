@@ -161,3 +161,38 @@ async def get_project_status(
         )
 
     return result
+
+
+@router.delete(
+    "/{project_id}",
+    summary="Delete a service project and its deployments",
+)
+async def delete_project(
+    project_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(require_auth),
+):
+    """
+    Delete a project and its associated deployment records.
+    Enforces RBAC: students can only delete their own projects.
+    """
+    project = await project_service.get_project_by_id(db, project_id)
+    if project is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project {project_id} not found",
+        )
+
+    if current_user.get("role") == "student" and str(project.owner_id) != current_user["sub"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access forbidden: students may only delete their own projects.",
+        )
+
+    deleted_name = project.service_name
+    await project_service.delete_project(db, project)
+    return {
+        "deleted": True,
+        "id": str(project_id),
+        "service_name": deleted_name,
+    }

@@ -407,3 +407,60 @@ async def test_project_ownership_authorization(client: AsyncClient, test_db_sess
     )
     assert resp_s2.status_code == 403
     assert "students may only view their own projects" in resp_s2.json()["detail"].lower()
+
+
+@pytest.mark.asyncio
+async def test_delete_project_authorization_and_cascade(client: AsyncClient, test_db_session):
+    student1 = User(email="del1@univ.edu", role=UserRole.STUDENT, hashed_password="h")
+    student2 = User(email="del2@univ.edu", role=UserRole.STUDENT, hashed_password="h")
+    test_db_session.add_all([student1, student2])
+    await test_db_session.flush()
+
+    s1_token = create_access_token({"sub": str(student1.id), "email": student1.email, "role": "student"})
+    s2_token = create_access_token({"sub": str(student2.id), "email": student2.email, "role": "student"})
+
+    proj = Project(
+        service_name="deletable-app",
+        owner_id=student1.id,
+        language="python",
+        framework="fastapi",
+    )
+    test_db_session.add(proj)
+    await test_db_session.flush()
+
+    dep = Deployment(
+        project_id=proj.id,
+        replicas=2,
+        db_type=DatabaseType.NONE,
+        cost_estimate=5.0,
+        status=DeploymentStatus.PENDING,
+        namespace="idp-deletable-app",
+    )
+    test_db_session.add(dep)
+    await test_db_session.flush()
+
+    # Nonexistent project returns 404
+    missing_resp = await client.delete(
+        f"/api/v1/projects/{uuid.uuid4()}",
+        headers={"Authorization": f"Bearer {s1_token}"},
+    )
+    assert missing_resp.status_code == 404
+
+    # Another student gets 403 Forbidden
+    forbidden_resp = await client.delete(
+        f"/api/v1/projects/{proj.id}",
+        headers={"Authorization": f"Bearer {s2_token}"},
+    )
+    assert forbidden_resp.status_code == 403
+
+    # Owner deletes project and cascades deployment deletion
+    del_resp = await client.delete(
+        f"/api/v1/projects/{proj.id}",
+        headers={"Authorization": f"Bearer {s1_token}"},
+    )
+    assert del_resp.status_code == 200
+    assert del_resp.json()["deleted"] is True
+
+    test_db_session.expire_all()
+    assert await test_db_session.get(Project, proj.id) is None
+    assert await test_db_session.get(Deployment, dep.id) is None

@@ -31,6 +31,10 @@ async function request(endpoint, options = {}) {
     throw new Error(error.detail || `Request failed: ${response.status}`);
   }
 
+  if (response.status === 204) {
+    return null;
+  }
+
   return response.json();
 }
 
@@ -82,6 +86,11 @@ const api = {
 
   getProjectStatus: (projectId) =>
     request(`/api/v1/projects/${projectId}/status`),
+
+  deleteProject: (projectId) =>
+    request(`/api/v1/projects/${projectId}`, {
+      method: 'DELETE',
+    }),
 
   // ── Agent (SSE Streaming) ────────────────────────────
   runAgent: (message, context = {}) => {

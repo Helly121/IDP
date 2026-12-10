@@ -112,6 +112,29 @@ async def get_project_status(
     )
 
 
+async def get_project_by_id(
+    db: AsyncSession,
+    project_id: uuid.UUID,
+) -> Project | None:
+    """Fetch a Project with its deployments loaded."""
+    stmt = (
+        select(Project)
+        .options(selectinload(Project.deployments))
+        .where(Project.id == project_id)
+    )
+    result = await db.execute(stmt)
+    return result.scalar_one_or_none()
+
+
+async def delete_project(
+    db: AsyncSession,
+    project: Project,
+) -> None:
+    """Delete a Project and cascade-delete its Deployments."""
+    await db.delete(project)
+    await db.flush()
+
+
 async def check_rbac(
     db: AsyncSession,
     user_id: uuid.UUID,

@@ -554,8 +554,17 @@
   font-size: 0.9rem;
 }
 
-.service-mentor-link {
+.service-card-actions {
   margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.service-mentor-link {
   color: #1ed760;
   font-size: 0.85rem;
   font-weight: 700;
@@ -564,6 +573,62 @@
 
 .service-mentor-link:hover {
   text-decoration: underline;
+}
+
+.btn-delete-service,
+.btn-delete-confirm,
+.btn-delete-cancel {
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.34rem 0.72rem;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.btn-delete-service {
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  color: #fca5a5;
+}
+
+.btn-delete-service:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #ffffff;
+}
+
+.service-delete-confirm {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.btn-delete-confirm {
+  background: #dc2626;
+  border: 1px solid #ef4444;
+  color: #ffffff;
+}
+
+.btn-delete-confirm:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.btn-delete-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+
+.btn-delete-cancel:hover:not(:disabled) {
+  color: #ffffff;
+  border-color: var(--color-border-hover);
+}
+
+.btn-delete-confirm:disabled,
+.btn-delete-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* ── Platform Impact & DORA Metrics Section ──────────────────────── */
