@@ -69,4 +69,5 @@ htmlcov/
 coverage.xml
 
 cmds.txt
+prompt.txt 
 implementation_plan_1
