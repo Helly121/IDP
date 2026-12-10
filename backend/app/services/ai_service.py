@@ -26,10 +26,10 @@ from typing import Any
 from app.core.config import settings
 from app.core.database import async_session_factory
 from app.models.project import Project
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.mcp_servers.registry import registry
 from app.schemas.agent import AgentEvent, AgentEventType
-from app.services import approval_service
+from app.services import approval_service, chat_history_service
 from app.services.context_budget import (
     compact_for_model,
     compact_for_ui,
@@ -361,17 +361,91 @@ def _build_preloaded_read_context(
 
     return "\n\n".join(sections)
 
+def _parse_persisted_sse_event(sse_str: str) -> dict[str, Any] | None:
+    """Extract persistable SSE payload dict, dropping ephemeral `thinking` events."""
+    for line in sse_str.splitlines():
+        if line.startswith("data:"):
+            try:
+                payload = json.loads(line[5:].strip())
+            except json.JSONDecodeError:
+                return None
+            ev_type = payload.get("type")
+            if not ev_type or ev_type == AgentEventType.THINKING.value:
+                return None
+            return {
+                "type": ev_type,
+                "data": payload.get("data") or {},
+            }
+    return None
+
+
 async def run_agent_stream(
     message: str,
     user_id: str,
     project_id: str | None = None,
     session_id: str | None = None,
     model: Any = None,
+    *,
+    persist_user_turn: bool = True,
+    system_notice: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """
-    Main entry point: run the agentic loop and yield SSE events.
+    Run the agentic loop, yield SSE events live, and persist per-service chat turns.
+    """
+    collected_events: list[dict[str, Any]] = []
+    persistence_state = {"ready": False, "uid": None, "project_uuid": None}
 
-    Each yield is a fully-formatted SSE string (event + data + newlines).
+    async for sse_str in _run_agent_stream_core(
+        message=message,
+        user_id=user_id,
+        project_id=project_id,
+        session_id=session_id,
+        model=model,
+        persist_user_turn=persist_user_turn,
+        system_notice=system_notice,
+        persistence_state=persistence_state,
+    ):
+        parsed = _parse_persisted_sse_event(sse_str)
+        if parsed is not None:
+            collected_events.append(parsed)
+        yield sse_str
+
+    if persistence_state["ready"] and collected_events and persistence_state["uid"] is not None:
+        summary_content: str | None = None
+        for ev in reversed(collected_events):
+            if ev["type"] in (AgentEventType.FINAL_RESPONSE.value, AgentEventType.ERROR.value):
+                msg_text = ev.get("data", {}).get("message")
+                if msg_text:
+                    summary_content = str(msg_text)
+                    break
+        try:
+            async with async_session_factory() as db:
+                await chat_history_service.append_message(
+                    db,
+                    user_id=persistence_state["uid"],
+                    project_id=persistence_state["project_uuid"],
+                    role="agent",
+                    content=summary_content,
+                    events=collected_events,
+                )
+                await db.commit()
+        except Exception:
+            logger.warning("Failed to persist agent response events", exc_info=True)
+
+
+async def _run_agent_stream_core(
+    message: str,
+    user_id: str,
+    project_id: str | None = None,
+    session_id: str | None = None,
+    model: Any = None,
+    *,
+    persist_user_turn: bool = True,
+    system_notice: str | None = None,
+    persistence_state: dict[str, Any] | None = None,
+) -> AsyncGenerator[str, None]:
+    """
+    Core agentic loop yielding fully-formatted SSE strings (event + data + newlines).
     """
     sid = uuid.UUID(session_id) if session_id else uuid.uuid4()
 
@@ -415,6 +489,11 @@ async def run_agent_stream(
             approved_replica_escalation = (
                 await approval_service.get_approved_replica_escalation(db, uid)
             )
+            explicit_target_project = (
+                await project_service.get_project_by_id(db, target_project_id)
+                if target_project_id
+                else None
+            )
     except (ValueError, TypeError):
         yield AgentEvent(
             type=AgentEventType.ERROR,
@@ -439,6 +518,14 @@ async def run_agent_stream(
         if target_project_id
         else None
     )
+    if (
+        target_project is None
+        and explicit_target_project is not None
+        and current_user is not None
+        and current_user.role in (UserRole.GUIDE, UserRole.ADMIN)
+    ):
+        target_project = explicit_target_project
+
     if target_project_id and target_project is None:
         yield AgentEvent(
             type=AgentEventType.ERROR,
@@ -446,6 +533,39 @@ async def run_agent_stream(
             timestamp=now(),
         ).to_sse()
         return
+
+    prior_chat_block = ""
+    try:
+        async with async_session_factory() as db:
+            prior_messages = await chat_history_service.list_messages(
+                db, uid, target_project_id, limit=20
+            )
+            prior_chat_block = chat_history_service.build_compact_conversation_history(
+                prior_messages, max_turns=6
+            )
+            if persist_user_turn:
+                await chat_history_service.append_message(
+                    db,
+                    user_id=uid,
+                    project_id=target_project_id,
+                    role="user",
+                    content=message,
+                )
+            elif system_notice:
+                await chat_history_service.append_message(
+                    db,
+                    user_id=uid,
+                    project_id=target_project_id,
+                    role="system_notice",
+                    content=system_notice,
+                )
+            await db.commit()
+            if persistence_state is not None:
+                persistence_state["ready"] = True
+                persistence_state["uid"] = uid
+                persistence_state["project_uuid"] = target_project_id
+    except Exception:
+        logger.warning("Failed to load or persist service chat history", exc_info=True)
 
     def deployment_context(project: Project) -> str:
         latest = max(
@@ -480,6 +600,8 @@ async def run_agent_stream(
             f"framework={target_project.framework or 'not specified'}, "
             f"{deployment_context(target_project)}"
         )
+    if prior_chat_block:
+        context_parts.append("\n" + prior_chat_block)
 
     try:
         if settings.PRELOAD_READ_CONTEXT:

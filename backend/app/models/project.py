@@ -35,6 +35,7 @@ class Project(Base):
     # Relationships
     owner = relationship("User", back_populates="projects")
     deployments = relationship("Deployment", back_populates="project", cascade="all, delete-orphan")
+    chat_messages = relationship("AgentChatMessage", back_populates="project", passive_deletes=True)
 
     def __repr__(self) -> str:
         return f"<Project {self.service_name}>"

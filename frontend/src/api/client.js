@@ -117,9 +117,26 @@ const api = {
         message,
         user_id: resolvedUserId,
         project_id: context.project_id || null,
+        persist_user_turn: context.persist_user_turn ?? true,
+        system_notice: context.system_notice || null,
       }),
     });
   },
+
+  getAgentHistory: (projectId = null) =>
+    request(
+      projectId
+        ? `/api/v1/agent/history?project_id=${encodeURIComponent(projectId)}`
+        : '/api/v1/agent/history'
+    ),
+
+  clearAgentHistory: (projectId = null) =>
+    request(
+      projectId
+        ? `/api/v1/agent/history?project_id=${encodeURIComponent(projectId)}`
+        : '/api/v1/agent/history',
+      { method: 'DELETE' }
+    ),
 
   // ── Approvals ────────────────────────────────────────
   listPendingApprovals: () =>

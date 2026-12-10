@@ -26,6 +26,27 @@ class AgentRequest(BaseModel):
         default=None,
         description="Optional agent session ID for staging and continuation",
     )
+    persist_user_turn: bool = Field(
+        default=True,
+        description="Whether to store the incoming message as a user chat turn",
+    )
+    system_notice: str | None = Field(
+        default=None,
+        description="Optional system notice to persist instead of raw continuation prompt",
+    )
+
+
+class AgentChatMessageResponse(BaseModel):
+    """Persisted per-service AI chat message turn."""
+
+    id: UUID
+    project_id: UUID | None = None
+    role: str
+    content: str | None = None
+    events: list[dict[str, Any]] | None = None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class AgentEventType(str, Enum):

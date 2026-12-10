@@ -1,10 +1,11 @@
 /**
  * AgentPage - Live AI DevOps mentor full-page chat interface.
- * Connects to POST /api/v1/agent/run and renders multi-step reasoning.
+ * Retains unique per-service chat threads via GET/DELETE /api/v1/agent/history
+ * and streams real-time reasoning via POST /api/v1/agent/run.
  */
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import api from '../api/client';
 import VerificationFeedbackMessage from '../components/VerificationFeedbackMessage';
 import './AgentPage.css';
@@ -12,7 +13,7 @@ import './AgentPage.css';
 // Clean SVG Icons for event types
 const EventIcons = {
   thinking: (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6ee7b7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: "pulse-dot 1.4s infinite" }}>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#6ee7b7" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'pulse-dot 1.4s infinite' }}>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 7v5l3 3" />
     </svg>
@@ -43,7 +44,7 @@ const EventIcons = {
   ),
   final_response: (
     <svg width="20" height="20" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <circle cx="16" cy="16" r="14" stroke="#6ee7b7" strokeWidth="2" />
+      <circle cx="16" cy="16" r="14" stroke="#6ee7b7" strokeWidth="2.5" />
       <path d="M16 4C9.37258 4 4 9.37258 4 16C4 22.6274 9.37258 28 16 28C22.6274 28 28 22.6274 28 16C28 12.5 26.5 9 24 6.5C21.5 4 18.5 4 16 4Z" fill="#6ee7b7" />
       <circle cx="18.5" cy="14.5" r="9.5" fill="#0b0f19" />
     </svg>
@@ -224,15 +225,19 @@ function AgentMessage({ event, actionStatus }) {
   return null;
 }
 
-export default function AgentPage() {
-  const [searchParams] = useSearchParams();
-  const requestedPrompt = searchParams.get('prompt') || '';
-  const requestedServiceId = searchParams.get('serviceId') || null;
-  const requestedServiceName = searchParams.get('serviceName') || '';
+function AgentThread({
+  requestedPrompt,
+  requestedServiceId,
+  activeServiceName,
+  projects,
+  onSelectService,
+}) {
   const [inputOverride, setInputOverride] = useState(null);
   const input = inputOverride?.key === requestedPrompt ? inputOverride.value : requestedPrompt;
   const setInput = (value) => setInputOverride({ key: requestedPrompt, value });
   const [history, setHistory] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [currentEvents, setCurrentEvents] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [actionStatuses, setActionStatuses] = useState({});
@@ -256,8 +261,83 @@ export default function AgentPage() {
     }
   }, [history, currentEvents]);
 
+  // Load persisted unique chat thread for this service (or general workspace)
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadPersistedThread = async () => {
+      try {
+        const rows = await api.getAgentHistory(requestedServiceId);
+        if (cancelled || !Array.isArray(rows)) return;
+
+        const restored = rows.map((row) => ({
+          role: row.role,
+          content: row.content,
+          events: row.events || undefined,
+        }));
+        setHistory(restored);
+
+        // Hydrate approval card states; mark already-decided cards so reloading never re-triggers old continuations
+        let lastUserPrompt = '';
+        const historicalApprovals = [];
+        for (const item of restored) {
+          if (item.role === 'user' && item.content) {
+            lastUserPrompt = item.content;
+          } else if (item.role === 'agent' && item.events) {
+            for (const ev of item.events) {
+              if (ev.type === 'approval_required' && ev.data?.action_id) {
+                historicalApprovals.push({
+                  actionId: ev.data.action_id,
+                  toolName: ev.data.tool_name,
+                  prompt: lastUserPrompt,
+                });
+              }
+            }
+          }
+        }
+
+        for (const entry of historicalApprovals) {
+          if (cancelled) return;
+          try {
+            const actionData = await api.getApprovalStatus(entry.actionId);
+            if (cancelled || !actionData) continue;
+            if (actionData.status === 'pending') {
+              actionMetaRef.current[entry.actionId] = {
+                prompt: entry.prompt,
+                toolName: entry.toolName,
+              };
+            } else {
+              resumedActionIdsRef.current.add(entry.actionId);
+            }
+            setActionStatuses((prev) => ({ ...prev, [entry.actionId]: actionData }));
+          } catch {
+            // Keep historical card if status lookup fails
+          }
+        }
+      } catch {
+        // Leave empty chat if history load fails
+      } finally {
+        if (!cancelled) setLoadingHistory(false);
+      }
+    };
+
+    loadPersistedThread();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedServiceId]);
+
   const streamAgentMessage = useCallback(
-    async (promptToSend, { appendUserTurn = true, rootPrompt = promptToSend, noticeText = null } = {}) => {
+    async (
+      promptToSend,
+      {
+        appendUserTurn = true,
+        rootPrompt = promptToSend,
+        noticeText = null,
+        persistUserTurn = true,
+      } = {}
+    ) => {
       if (!promptToSend?.trim() || isStreamingRef.current) return;
 
       isStreamingRef.current = true;
@@ -275,6 +355,8 @@ export default function AgentPage() {
       try {
         const response = await api.runAgent(promptToSend, {
           project_id: requestedServiceId,
+          persist_user_turn: persistUserTurn,
+          system_notice: persistUserTurn ? null : noticeText,
         });
 
         if (!response.ok) {
@@ -472,6 +554,7 @@ export default function AgentPage() {
 
       streamAgentMessage(continuationPrompt, {
         appendUserTurn: false,
+        persistUserTurn: false,
         rootPrompt: meta.prompt || continuationPrompt,
         noticeText: `Approved ${actionData.tool_name} — continuing automatically`,
       });
@@ -498,6 +581,7 @@ export default function AgentPage() {
       if (!isStreamingRef.current) {
         streamAgentMessage(retryTarget.prompt, {
           appendUserTurn: false,
+          persistUserTurn: false,
           rootPrompt: retryTarget.rootPrompt,
           noticeText: retryTarget.noticeText,
         });
@@ -514,7 +598,30 @@ export default function AgentPage() {
     setInput('');
     setQuotaCooldown(null);
     quotaRetryCountRef.current = 0;
-    await streamAgentMessage(userMessage, { appendUserTurn: true, rootPrompt: userMessage });
+    await streamAgentMessage(userMessage, {
+      appendUserTurn: true,
+      persistUserTurn: true,
+      rootPrompt: userMessage,
+    });
+  };
+
+  const handleClearThread = async () => {
+    if (isStreaming) return;
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    try {
+      await api.clearAgentHistory(requestedServiceId);
+      setHistory([]);
+      setCurrentEvents([]);
+      setQuotaCooldown(null);
+      setActionStatuses({});
+      actionMetaRef.current = {};
+      resumedActionIdsRef.current = new Set();
+    } finally {
+      setConfirmClear(false);
+    }
   };
 
   const quickPrompts = [
@@ -550,14 +657,69 @@ export default function AgentPage() {
               ) : (
                 <><span className="status-dot online" /> Online</>
               )}
-              {requestedServiceName && ` • ${requestedServiceName}`}
+              {activeServiceName ? ` • Service: ${activeServiceName}` : ' • General Workspace'}
             </span>
           </div>
+        </div>
+
+        <div className="agent-header-controls">
+          <label className="agent-service-switcher">
+            <span>Chat Thread</span>
+            <select
+              className="agent-service-select"
+              value={requestedServiceId || ''}
+              onChange={(e) => onSelectService(e.target.value)}
+              disabled={isStreaming}
+            >
+              <option value="">General Workspace</option>
+              {projects.map((proj) => (
+                <option key={proj.id} value={proj.id}>
+                  {proj.service_name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {history.length > 0 && (
+            confirmClear ? (
+              <>
+                <button
+                  type="button"
+                  className="agent-clear-btn confirm"
+                  onClick={handleClearThread}
+                  disabled={isStreaming}
+                >
+                  Confirm Clear
+                </button>
+                <button
+                  type="button"
+                  className="agent-clear-btn"
+                  onClick={() => setConfirmClear(false)}
+                  disabled={isStreaming}
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="agent-clear-btn"
+                onClick={handleClearThread}
+                disabled={isStreaming}
+              >
+                Clear Chat
+              </button>
+            )
+          )}
         </div>
       </div>
 
       <div className="agent-page-messages">
-        {!hasMessages && (
+        {loadingHistory && (
+          <div className="agent-history-loading">Loading saved conversation...</div>
+        )}
+
+        {!loadingHistory && !hasMessages && (
           <div className="agent-empty-state">
             <div className="agent-empty-icon">
               <svg width="64" height="64" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -567,7 +729,11 @@ export default function AgentPage() {
               </svg>
             </div>
             <h3>DevSecOps AI Mentor</h3>
-            <p>I am your AI agent that can provision infrastructure, write and commit GitHub action pipelines, and debug deployments. How can I help you today?</p>
+            <p>
+              {activeServiceName
+                ? `Dedicated persistent chat for ${activeServiceName}. Conversations here are saved and isolated from other services.`
+                : 'I am your AI agent that can provision infrastructure, write and commit GitHub action pipelines, and debug deployments. How can I help you today?'}
+            </p>
             <div className="quick-prompts">
               {quickPrompts.map((prompt, i) => (
                 <button
@@ -648,12 +814,16 @@ export default function AgentPage() {
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Message the DevOps AI agent..."
+          placeholder={
+            activeServiceName
+              ? `Message AI Mentor about ${activeServiceName}...`
+              : 'Message the DevOps AI agent...'
+          }
           disabled={isStreaming}
         />
         <button type="submit" disabled={isStreaming || !input.trim()}>
           {isStreaming ? (
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: "pulse-dot 1.2s infinite" }}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ animation: 'pulse-dot 1.2s infinite' }}>
               <circle cx="12" cy="12" r="10" />
               <path d="M12 2a10 10 0 0 1 10 10" />
             </svg>
@@ -666,5 +836,63 @@ export default function AgentPage() {
         </button>
       </form>
     </div>
+  );
+}
+
+export default function AgentPage() {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const requestedPrompt = searchParams.get('prompt') || '';
+  const requestedServiceId = searchParams.get('serviceId') || null;
+  const requestedServiceName = searchParams.get('serviceName') || '';
+  const [projects, setProjects] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .listProjects()
+      .then((data) => {
+        if (active && Array.isArray(data)) {
+          setProjects(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const activeServiceName = useMemo(() => {
+    if (!requestedServiceId) return '';
+    const match = projects.find((p) => p.id === requestedServiceId);
+    return match?.service_name || requestedServiceName;
+  }, [projects, requestedServiceId, requestedServiceName]);
+
+  const handleSelectService = useCallback(
+    (nextServiceId) => {
+      if (!nextServiceId) {
+        navigate('/agent');
+        return;
+      }
+      const match = projects.find((p) => p.id === nextServiceId);
+      const name = match?.service_name || '';
+      navigate(
+        `/agent?serviceId=${encodeURIComponent(nextServiceId)}${
+          name ? `&serviceName=${encodeURIComponent(name)}` : ''
+        }`
+      );
+    },
+    [navigate, projects]
+  );
+
+  return (
+    <AgentThread
+      key={requestedServiceId || 'general'}
+      requestedPrompt={requestedPrompt}
+      requestedServiceId={requestedServiceId}
+      activeServiceName={activeServiceName}
+      projects={projects}
+      onSelectService={handleSelectService}
+    />
   );
 }

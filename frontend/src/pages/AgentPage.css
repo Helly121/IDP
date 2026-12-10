@@ -14,10 +14,69 @@
 }
 
 .agent-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
   padding: 16px 20px;
   border-bottom: 1px solid rgba(110, 231, 183, 0.1);
   background: rgba(110, 231, 183, 0.03);
   border-radius: 20px 20px 0 0;
+}
+
+.agent-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.agent-service-switcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+}
+
+.agent-service-switcher .agent-service-select {
+  width: auto;
+  min-width: 190px;
+  padding: 7px 10px;
+}
+
+.agent-clear-btn {
+  padding: 7px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.agent-clear-btn:hover:not(:disabled) {
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+.agent-clear-btn.confirm {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+
+.agent-clear-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.agent-history-loading {
+  text-align: center;
+  color: #94a3b8;
+  font-size: 0.88rem;
+  padding: 20px 0;
 }
 
 .agent-page-title {

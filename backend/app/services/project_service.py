@@ -4,10 +4,11 @@ Keeps API routers thin by encapsulating all DB operations here.
 """
 
 import uuid
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.models.agent_chat_message import AgentChatMessage
 from app.models.project import Project
 from app.models.deployment import Deployment, DeploymentStatus, DatabaseType
 from app.models.user import User, UserRole
@@ -130,7 +131,10 @@ async def delete_project(
     db: AsyncSession,
     project: Project,
 ) -> None:
-    """Delete a Project and cascade-delete its Deployments."""
+    """Delete a Project, its retained AI chat messages, and its Deployments."""
+    await db.execute(
+        delete(AgentChatMessage).where(AgentChatMessage.project_id == project.id)
+    )
     await db.delete(project)
     await db.flush()
 
