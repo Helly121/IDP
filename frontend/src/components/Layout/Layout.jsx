@@ -3,37 +3,14 @@
  * Navigation Bar & Shell with Authenticated User State & Role Badges
  */
 
-import { useState, useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import api from '../../api/client';
 import './Layout.css';
 
 export default function Layout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const [isConnected, setIsConnected] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-    const checkHealth = () => {
-      api.healthCheck()
-        .then((res) => {
-          if (isMounted) setIsConnected(res?.status === 'healthy');
-        })
-        .catch(() => {
-          if (isMounted) setIsConnected(false);
-        });
-    };
-
-    checkHealth();
-    const interval = setInterval(checkHealth, 15000);
-    return () => {
-      isMounted = false;
-      clearInterval(interval);
-    };
-  }, []);
 
   const handleLogout = () => {
     logout();
@@ -108,23 +85,10 @@ export default function Layout({ children }) {
                 Approvals
               </Link>
             )}
-            <a
-              href="http://localhost:8000/docs"
-              target="_blank"
-              rel="noreferrer"
-              className="layout-nav-link"
-            >
-              API Docs
-            </a>
           </nav>
 
           {/* Right Actions / User Status */}
           <div className="layout-actions">
-            <div className={`layout-account-pill ${isConnected ? 'live' : 'offline'}`} title="Backend cluster connectivity">
-              <span className="account-dot"></span>
-              <span className="account-text">{isConnected ? 'System Live' : 'Offline'}</span>
-            </div>
-
             {user ? (
               <div className="user-profile-menu">
                 <div className="user-info-badge">
