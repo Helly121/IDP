@@ -79,6 +79,11 @@ async def list_all_actions(db: AsyncSession, limit: int = 50) -> list[PendingAct
     return list(result.scalars().all())
 
 
+async def get_action(db: AsyncSession, action_id: uuid.UUID) -> PendingAction | None:
+    """Fetch a single PendingAction by ID."""
+    return await db.get(PendingAction, action_id)
+
+
 async def get_approved_replica_escalation(
     db: AsyncSession,
     user_id: uuid.UUID,

@@ -60,6 +60,31 @@ async def list_all(
     return [PendingActionResponse.model_validate(a) for a in actions]
 
 
+@router.get(
+    "/{action_id}",
+    response_model=PendingActionResponse,
+    summary="Get the status and execution outcome of an approval action",
+)
+async def get_action_status(
+    action_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(require_auth),
+):
+    """Fetch a single PendingAction record for status polling and auto-continuation."""
+    action = await approval_service.get_action(db, action_id)
+    if not action:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Action {action_id} not found",
+        )
+    if current_user.get("role") == "student" and str(action.user_id) != current_user.get("sub"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not permitted to view another user's action",
+        )
+    return PendingActionResponse.model_validate(action)
+
+
 @router.post(
     "/{action_id}/approve",
     response_model=PendingActionResponse,

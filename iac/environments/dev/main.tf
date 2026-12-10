@@ -3,7 +3,7 @@
  * with dev-tier resource limits.
  */
 
-terraform {
+tterraform {
   required_version = ">= 1.9"
 
   required_providers {
@@ -27,7 +27,7 @@ provider "kubernetes" {
   config_context = var.kube_context
 }
 
-# ── Namespace for the IDP platform itself ──────────────────────────
+# ───────────────── Namespace for the IDP platform itself ─────────────────
 module "idp_platform" {
   source = "../../modules/k8s-namespace"
 
@@ -44,7 +44,7 @@ module "idp_platform" {
   }
 }
 
-# ── Example: Student project namespace ─────────────────────────────
+# ───────────────── Example: Student project namespace ─────────────────
 module "student_demo" {
   source = "../../modules/k8s-namespace"
 
@@ -59,5 +59,23 @@ module "student_demo" {
   labels = {
     "idp.academic/tier"  = "student"
     "idp.academic/owner" = "demo-student"
+  }
+}
+
+# ───────────────── Keystone Showcase service namespace ─────────────────
+module "keystone_showcase" {
+  source = "../../modules/k8s-namespace"
+
+  namespace_name = "idp-keystone-showcase"
+  environment    = "dev"
+  description    = "Keystone Showcase service namespace"
+
+  cpu_limit    = "2"
+  memory_limit = "4Gi"
+  max_pods     = "10"
+
+  labels = {
+    "idp.academic/tier"  = "student"
+    "idp.academic/owner" = "keystone-showcase"
   }
 }

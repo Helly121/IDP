@@ -1,0 +1,12 @@
+name: Demo Drift
+on:
+  workflow_dispatch:
+    inputs:
+      # No inputs needed for this simple demo
+jobs:
+  deploy_demo:
+    deployment_target: idp-student-demo
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify
+        run: echo verify

@@ -319,6 +319,40 @@ async def test_approvals_rbac_and_server_side_reviewer(client: AsyncClient, test
         # Verify reviewer_id is derived from GUIDE's JWT token, not client payload
         assert data["reviewed_by"] == str(guide.id)
 
+    # Owner and guide can poll action status; another student receives 403
+    other_student = User(email="other@univ.edu", role=UserRole.STUDENT, hashed_password="h")
+    test_db_session.add(other_student)
+    await test_db_session.flush()
+    other_token = create_access_token(
+        {"sub": str(other_student.id), "email": other_student.email, "role": "student"}
+    )
+
+    resp_owner_get = await client.get(
+        f"/api/v1/approvals/{action.id}",
+        headers={"Authorization": f"Bearer {student_token}"},
+    )
+    assert resp_owner_get.status_code == 200
+    assert resp_owner_get.json()["status"] == "approved"
+    assert resp_owner_get.json()["result"] == {"output": "success"}
+
+    resp_other_get = await client.get(
+        f"/api/v1/approvals/{action.id}",
+        headers={"Authorization": f"Bearer {other_token}"},
+    )
+    assert resp_other_get.status_code == 403
+
+    resp_guide_get = await client.get(
+        f"/api/v1/approvals/{action.id}",
+        headers={"Authorization": f"Bearer {guide_token}"},
+    )
+    assert resp_guide_get.status_code == 200
+
+    resp_missing_get = await client.get(
+        "/api/v1/approvals/00000000-0000-0000-0000-000000000000",
+        headers={"Authorization": f"Bearer {guide_token}"},
+    )
+    assert resp_missing_get.status_code == 404
+
 
 # ── Google OAuth Tests ────────────────────────────────────────────
 

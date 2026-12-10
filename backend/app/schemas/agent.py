@@ -68,6 +68,7 @@ class PendingActionResponse(BaseModel):
     status: PendingActionStatus
     reviewed_by: UUID | None = None
     reviewed_at: datetime | None = None
+    rejection_reason: str | None = None
     result: dict[str, Any] | None = None
     risk_score: float | None = None
     verification_report: dict[str, Any] | None = None

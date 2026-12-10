@@ -128,6 +128,9 @@ const api = {
   listAllApprovals: (limit = 50) =>
     request(`/api/v1/approvals/all?limit=${limit}`),
 
+  getApprovalStatus: (actionId) =>
+    request(`/api/v1/approvals/${actionId}`),
+
   approveAction: (actionId, reason = null) =>
     request(`/api/v1/approvals/${actionId}/approve`, {
       method: 'POST',

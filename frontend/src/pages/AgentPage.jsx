@@ -3,7 +3,7 @@
  * Connects to POST /api/v1/agent/run and renders multi-step reasoning.
  */
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../api/client';
 import VerificationFeedbackMessage from '../components/VerificationFeedbackMessage';
@@ -63,7 +63,7 @@ const EventIcons = {
   ),
 };
 
-function AgentMessage({ event }) {
+function AgentMessage({ event, actionStatus }) {
   const { type, data } = event;
   const [expanded, setExpanded] = useState(false);
 
@@ -137,17 +137,61 @@ function AgentMessage({ event }) {
   }
 
   if (type === 'approval_required') {
+    const status = actionStatus?.status || 'pending';
+    const resultObj = actionStatus?.result;
+    const isFailed = status === 'approved' && resultObj?.success === false;
+    const stateClass =
+      status === 'rejected'
+        ? 'rejected'
+        : isFailed
+          ? 'failed'
+          : status === 'approved'
+            ? 'approved'
+            : 'pending';
+    const statusLabel =
+      status === 'rejected'
+        ? 'Approval Rejected'
+        : isFailed
+          ? 'Approved — Execution Failed'
+          : status === 'approved'
+            ? 'Approved & Executed'
+            : 'Approval Required';
+
     return (
-      <div className="agent-msg agent-msg-approval">
+      <div className={`agent-msg agent-msg-approval ${stateClass}`}>
         <span className="agent-msg-icon">{EventIcons.approval_required}</span>
         <div className="agent-msg-body">
-          <span className="agent-msg-label">Approval Required</span>
+          <span className="agent-msg-label">{statusLabel}</span>
           <p>{data?.message}</p>
           <div className="approval-details">
             <code>{data?.tool_name}</code>
             <span className="approval-id">ID: {data?.action_id?.slice(0, 8)}...</span>
           </div>
-          <p className="approval-hint">A guide or admin must approve this action in the Approvals Dashboard.</p>
+          {status === 'pending' && (
+            <p className="approval-hint">
+              Waiting for a guide or admin in the Approvals Dashboard. This workflow will continue automatically once approved.
+            </p>
+          )}
+          {status === 'rejected' && (
+            <p className="approval-outcome rejected-text">
+              {actionStatus?.rejection_reason
+                ? `Reason: ${actionStatus.rejection_reason}`
+                : 'Rejected by reviewer.'}
+            </p>
+          )}
+          {isFailed && resultObj?.error && (
+            <pre className="approval-error-box">{resultObj.error}</pre>
+          )}
+          {status === 'approved' && resultObj && (
+            <>
+              <button className="btn-expand" onClick={() => setExpanded(!expanded)}>
+                {expanded ? 'Hide execution result' : 'Show execution result'}
+              </button>
+              {expanded && (
+                <pre className="tool-params">{JSON.stringify(resultObj, null, 2)}</pre>
+              )}
+            </>
+          )}
         </div>
       </div>
     );
@@ -191,8 +235,12 @@ export default function AgentPage() {
   const [history, setHistory] = useState([]);
   const [currentEvents, setCurrentEvents] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
+  const [actionStatuses, setActionStatuses] = useState({});
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const actionMetaRef = useRef({});
+  const resumedActionIdsRef = useRef(new Set());
+  const isStreamingRef = useRef(false);
 
   useEffect(() => {
     if (requestedPrompt) {
@@ -206,86 +254,206 @@ export default function AgentPage() {
     }
   }, [history, currentEvents]);
 
+  const streamAgentMessage = useCallback(
+    async (promptToSend, { appendUserTurn = true, rootPrompt = promptToSend, noticeText = null } = {}) => {
+      if (!promptToSend?.trim() || isStreamingRef.current) return;
+
+      isStreamingRef.current = true;
+      setIsStreaming(true);
+
+      if (appendUserTurn) {
+        setHistory((prev) => [...prev, { role: 'user', content: promptToSend }]);
+      } else if (noticeText) {
+        setHistory((prev) => [...prev, { role: 'system_notice', content: noticeText }]);
+      }
+      setCurrentEvents([]);
+
+      const streamAccumulator = [];
+
+      try {
+        const response = await api.runAgent(promptToSend, {
+          project_id: requestedServiceId,
+        });
+
+        if (!response.ok) {
+          let errMsg = `Request failed with status ${response.status}`;
+          try {
+            const errJson = await response.json();
+            errMsg = errJson.detail || errMsg;
+          } catch {
+            const errText = await response.text();
+            if (errText) errMsg = errText;
+          }
+          throw new Error(errMsg);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let currentEventType = null;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (trimmed.startsWith('event:')) {
+              currentEventType = trimmed.slice(6).trim();
+            } else if (trimmed.startsWith('data:')) {
+              const rawJson = trimmed.slice(5).trim();
+              try {
+                const payload = JSON.parse(rawJson);
+                const eventType = currentEventType || payload.type || 'message';
+                const eventData = payload.data !== undefined ? payload.data : payload;
+                const newEvent = { type: eventType, data: eventData };
+
+                if (eventType === 'approval_required' && eventData?.action_id) {
+                  actionMetaRef.current[eventData.action_id] = {
+                    prompt: rootPrompt,
+                    toolName: eventData.tool_name,
+                  };
+                }
+
+                streamAccumulator.push(newEvent);
+                setCurrentEvents([...streamAccumulator]);
+              } catch {
+                // Ignore partial JSON
+              }
+              currentEventType = null;
+            }
+          }
+        }
+
+        if (streamAccumulator.length > 0) {
+          setHistory((prev) => [...prev, { role: 'agent', events: streamAccumulator }]);
+        }
+        setCurrentEvents([]);
+      } catch (err) {
+        const errorEvent = {
+          type: 'error',
+          data: { message: `Connection error: ${err.message}` },
+        };
+        setHistory((prev) => [...prev, { role: 'agent', events: [errorEvent] }]);
+        setCurrentEvents([]);
+      } finally {
+        isStreamingRef.current = false;
+        setIsStreaming(false);
+      }
+    },
+    [requestedServiceId]
+  );
+
+  const pendingActionIds = useMemo(() => {
+    const ids = [];
+    for (const item of history) {
+      if (item.role !== 'agent' || !item.events) continue;
+      for (const ev of item.events) {
+        const actionId = ev.type === 'approval_required' ? ev.data?.action_id : null;
+        if (!actionId) continue;
+        const tracked = actionStatuses[actionId];
+        if (!tracked || tracked.status === 'pending') {
+          ids.push(actionId);
+        }
+      }
+    }
+    return [...new Set(ids)];
+  }, [history, actionStatuses]);
+
+  useEffect(() => {
+    if (pendingActionIds.length === 0) return;
+
+    let cancelled = false;
+
+    const pollPendingActions = async () => {
+      for (const actionId of pendingActionIds) {
+        if (cancelled) return;
+        try {
+          const actionData = await api.getApprovalStatus(actionId);
+          if (cancelled || !actionData) continue;
+
+          setActionStatuses((prev) => {
+            const existing = prev[actionId];
+            if (
+              existing &&
+              existing.status === actionData.status &&
+              existing.reviewed_at === actionData.reviewed_at
+            ) {
+              return prev;
+            }
+            return { ...prev, [actionId]: actionData };
+          });
+
+          if (
+            actionData.status === 'rejected' ||
+            (actionData.status === 'approved' && actionData.result?.success === false)
+          ) {
+            resumedActionIdsRef.current.add(actionId);
+          }
+        } catch {
+          // Transient polling error — retry on next interval
+        }
+      }
+    };
+
+    const initialTimer = setTimeout(pollPendingActions, 150);
+    const interval = setInterval(pollPendingActions, 2500);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
+  }, [pendingActionIds]);
+
+  useEffect(() => {
+    if (isStreaming) return;
+
+    const readyEntry = Object.entries(actionStatuses).find(
+      ([actionId, actionData]) =>
+        actionData?.status === 'approved' &&
+        actionData.result?.success !== false &&
+        !resumedActionIdsRef.current.has(actionId)
+    );
+    if (!readyEntry) return;
+
+    const [actionId, actionData] = readyEntry;
+
+    const timer = setTimeout(() => {
+      if (isStreamingRef.current || resumedActionIdsRef.current.has(actionId)) return;
+      resumedActionIdsRef.current.add(actionId);
+
+      const meta = actionMetaRef.current[actionId] || {};
+      const compactResult = JSON.stringify(actionData.result || {}).slice(0, 600);
+      const continuationPrompt = [
+        `Human approved action "${actionData.tool_name}" (ID ${actionId}), which has already executed with result: ${compactResult}.`,
+        meta.prompt ? `Original user request: ${meta.prompt}` : '',
+        `Do NOT re-run "${actionData.tool_name}". Complete any remaining unexecuted steps from the original request, or briefly confirm completion to the user.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      streamAgentMessage(continuationPrompt, {
+        appendUserTurn: false,
+        rootPrompt: meta.prompt || continuationPrompt,
+        noticeText: `Approved ${actionData.tool_name} — continuing automatically`,
+      });
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [actionStatuses, isStreaming, streamAgentMessage]);
+
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
     if (!input.trim() || isStreaming) return;
 
     const userMessage = input.trim();
     setInput('');
-    setIsStreaming(true);
-
-    const userTurn = { role: 'user', content: userMessage };
-    setHistory(prev => [...prev, userTurn]);
-    setCurrentEvents([]);
-
-    const streamAccumulator = [];
-
-    try {
-      const response = await api.runAgent(userMessage, {
-        project_id: requestedServiceId,
-      });
-
-      if (!response.ok) {
-        let errMsg = `Request failed with status ${response.status}`;
-        try {
-          const errJson = await response.json();
-          errMsg = errJson.detail || errMsg;
-        } catch {
-          const errText = await response.text();
-          if (errText) errMsg = errText;
-        }
-        throw new Error(errMsg);
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let currentEventType = null;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('event:')) {
-            currentEventType = trimmed.slice(6).trim();
-          } else if (trimmed.startsWith('data:')) {
-            const rawJson = trimmed.slice(5).trim();
-            try {
-              const payload = JSON.parse(rawJson);
-              const eventType = currentEventType || payload.type || 'message';
-              const eventData = payload.data !== undefined ? payload.data : payload;
-              const newEvent = { type: eventType, data: eventData };
-
-              streamAccumulator.push(newEvent);
-              setCurrentEvents([...streamAccumulator]);
-            } catch {
-              // Ignore partial JSON
-            }
-            currentEventType = null;
-          }
-        }
-      }
-
-      if (streamAccumulator.length > 0) {
-        setHistory(prev => [...prev, { role: 'agent', events: streamAccumulator }]);
-      }
-      setCurrentEvents([]);
-    } catch (err) {
-      const errorEvent = {
-        type: 'error',
-        data: { message: `Connection error: ${err.message}` },
-      };
-      setHistory(prev => [...prev, { role: 'agent', events: [errorEvent] }]);
-      setCurrentEvents([]);
-    } finally {
-      setIsStreaming(false);
-    }
+    await streamAgentMessage(userMessage, { appendUserTurn: true, rootPrompt: userMessage });
   };
 
   const quickPrompts = [
@@ -366,9 +534,20 @@ export default function AgentPage() {
               </div>
             );
           }
+          if (item.role === 'system_notice') {
+            return (
+              <div key={`notice-${idx}`} className="agent-system-notice">
+                <span>{item.content}</span>
+              </div>
+            );
+          }
           if (item.role === 'agent' && item.events) {
             return item.events.map((ev, evIdx) => (
-              <AgentMessage key={`hist-${idx}-${evIdx}`} event={ev} />
+              <AgentMessage
+                key={`hist-${idx}-${evIdx}`}
+                event={ev}
+                actionStatus={ev.data?.action_id ? actionStatuses[ev.data.action_id] : undefined}
+              />
             ));
           }
           return null;
