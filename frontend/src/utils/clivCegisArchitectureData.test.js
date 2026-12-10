@@ -42,9 +42,8 @@ test('offline evaluation constants preserve verified latency shares and benchmar
   assert.equal(CLIV_EVALUATION_METRICS.totalScenarios, 30);
   assert.equal(BLAST_RADIUS_CONSTANTS.gamma, 0.65);
   assert.equal(REPRODUCIBILITY_COMMAND, 'python backend/scripts/verify_bench.py --fake');
-  assert.ok(ADVERSARIAL_DEMO_PROMPT.includes('ghost-namespace'));
-  assert.ok(ADVERSARIAL_DEMO_PROMPT.includes('iac/missing-dir'));
-  assert.ok(!/\b(push|github|repo)\b/i.test(ADVERSARIAL_DEMO_PROMPT));
+  assert.ok(ADVERSARIAL_DEMO_PROMPT.includes('ghost-ns'));
+  assert.ok(!/\b(push|github|repo|terraform|namespace)\b/i.test(ADVERSARIAL_DEMO_PROMPT));
   const shareSum = CLIV_EVALUATION_METRICS.latency.breakdown.reduce(
     (sum, item) => sum + item.sharePct,
     0,

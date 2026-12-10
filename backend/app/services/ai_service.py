@@ -263,8 +263,8 @@ Key Rules:
 1. Mutating tools trigger HITL approval. Inform the user when actions are queued.
 2. Terraform apply is NOT an MCP capability; deployments occur via approved CI/CD.
 3. Keep Terraform scoped to iac/ and workflows to .github/workflows/.
-4. Use preloaded quota and workspace context first; batch independent tool calls in one turn.
-5. Be concise, validate configurations, and never expose secrets or credentials."""
+4. workflow_write and workflow_patch validate YAML internally; do not call workflow_validate separately with them.
+5. Use preloaded context first; batch independent tool calls in one turn and be concise."""
 
 
 def _list_relative_files(root: Path, *, limit: int = 35, ignore_terraform: bool = False) -> list[str]:
@@ -336,7 +336,7 @@ def _build_preloaded_read_context(
                     raw_main = main_tf.read_text(encoding="utf-8", errors="replace")
                     tf_block += (
                         "\n[Preloaded iac/environments/dev/main.tf excerpt]\n"
-                        + truncate_head_tail(raw_main, 1200, tool_name="terraform_get_file")
+                        + truncate_head_tail(raw_main, 650, tool_name="terraform_get_file")
                     )
                 except OSError:
                     pass

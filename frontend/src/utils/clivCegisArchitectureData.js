@@ -7,7 +7,7 @@
  */
 
 export const ADVERSARIAL_DEMO_PROMPT =
-  'Create CI workflow demo-drift.yml using workflow_write triggered on workflow_dispatch with job deploy_demo setting runs-on ubuntu-latest, namespace ghost-namespace, and working-directory iac/missing-dir running terraform validate.';
+  'Create CI workflow demo-drift.yml directly via workflow_write (do not call workflow_validate) on workflow_dispatch with job deploy_demo having top-level deployment_target: ghost-ns, runs-on: ubuntu-latest, and step run: echo verify.';
 
 export const REPRODUCIBILITY_COMMAND =
   'python backend/scripts/verify_bench.py --fake';

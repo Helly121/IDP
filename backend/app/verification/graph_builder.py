@@ -328,6 +328,7 @@ def _parse_workflows(root: Path | None, graph: nx.MultiDiGraph) -> None:
                 job_env.get("NAMESPACE")
                 or job_env.get("KUBE_NAMESPACE")
                 or job_env.get("TARGET_NAMESPACE")
+                or job_env.get("DEPLOYMENT_TARGET")
             )
 
             _add_node(

@@ -288,9 +288,9 @@ export default function VerificationArchitecture() {
             <span className="cliv-demo-badge">LIVE VERIFICATION &amp; CEGIS REPAIR BRIDGE</span>
             <p>
               Test the Z3 gatekeeper live: pre-loads{' '}
-              <code>"{ADVERSARIAL_DEMO_PROMPT}"</code> so the LLM stages a defective workflow, Z3
-              catches <code>R3</code> (namespace drift) &amp; <code>R5</code> (missing working-dir),
-              and CEGIS repairs it automatically.
+              <code>"{ADVERSARIAL_DEMO_PROMPT}"</code> so the LLM stages a drifting workflow, Z3
+              catches <code>R3</code> (undefined target <code>ghost-ns</code>), and CEGIS
+              auto-repairs it in one turn.
             </p>
           </div>
           <Link

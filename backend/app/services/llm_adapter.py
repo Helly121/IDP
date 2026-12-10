@@ -224,6 +224,9 @@ class OpenAICompatibleChat:
         if resp.status_code == 429:
             body_text = resp.text or "429 Too Many Requests"
             retry_after = _parse_retry_after_header_or_body(resp.headers, body_text)
+            if retry_after is not None and retry_after <= 60.0:
+                # Add a small buffer so the next call does not hit the exact boundary reset.
+                retry_after = retry_after + 1.0
             is_daily = "per day" in body_text.lower() or "rpd" in body_text.lower() or "tokens per day" in body_text.lower()
             raise ProviderRateLimitError(
                 f"{self._config.provider} rate limit (429): {body_text}",
