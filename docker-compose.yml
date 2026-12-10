@@ -30,6 +30,7 @@ services:
       CORS_ORIGINS: '["http://localhost:5173"]'
       JWT_SECRET_KEY: dev-secret-key-change-in-production
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-latest}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_ORG: ${GITHUB_ORG:-academic-idp}
