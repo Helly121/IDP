@@ -1,4 +1,4 @@
-﻿
+
 /**
  * App — Root component with React Router, AuthProvider, Layout shell, and AgentPanel.
  */
@@ -12,7 +12,6 @@ import NewProject from './pages/NewProject';
 import ApprovalsDashboard from './pages/ApprovalsDashboard';
 import LoginPage from './pages/LoginPage';
 import AgentPage from './pages/AgentPage';
-import AgentPanel from './components/AgentPanel/AgentPanel';
 
 export default function App() {
   return (
@@ -59,9 +58,6 @@ export default function App() {
             />
           </Routes>
         </Layout>
-
-        {/* Floating AI Agent Panel — accessible from every page */}
-        <AgentPanel />
       </AuthProvider>
     </BrowserRouter>
   );
