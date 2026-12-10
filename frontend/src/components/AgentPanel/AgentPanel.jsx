@@ -1,4 +1,4 @@
-﻿/**
+/**
  * AgentPanel — Live AI DevOps mentor with SSE streaming.
  *
  * Connects to POST /api/v1/agent/run and renders the multi-step
@@ -8,6 +8,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
 import api from '../../api/client';
+import VerificationFeedbackMessage from '../VerificationFeedbackMessage';
 import './AgentPanel.css';
 
 const EVENT_ICONS = {
@@ -94,77 +95,11 @@ export function AgentMessage({ event }) {
   }
 
   if (type === 'verification_feedback') {
-    const payload = data && typeof data === 'object' ? data : {};
-    const riskScore = Number(payload.risk_score);
-    const riskAvailable = Number.isFinite(riskScore);
-    const riskTier = typeof payload.risk_tier === 'string' ? payload.risk_tier.toUpperCase() : 'UNKNOWN';
-
-    if (payload.sat === true) {
-      return (
-        <div className="agent-msg agent-msg-verification passed">
-          <span className="agent-msg-icon">{EVENT_ICONS.verification_feedback}</span>
-          <div className="agent-msg-body">
-            <span className="agent-msg-label">CEGIS Verification Passed</span>
-            <p>{riskAvailable ? `CEGIS Verification Passed (Risk: ${riskScore}/100 - ${riskTier})` : 'CEGIS Verification Passed'}</p>
-          </div>
-        </div>
-      );
-    }
-
-    const violations = Array.isArray(payload.violations)
-      ? payload.violations
-      : Array.isArray(payload.counterexamples)
-        ? payload.counterexamples
-        : [];
-    const attempt = Number(payload.attempt);
-    const maximum = Number(payload.maximum_attempts);
-
     return (
-      <div className="agent-msg agent-msg-verification failed">
-        <span className="agent-msg-icon">{EVENT_ICONS.verification_feedback}</span>
-        <div className="agent-msg-body">
-          <span className="agent-msg-label">Verification Counterexample Detected</span>
-          <p>{`Verification Counterexample Detected (Repair Attempt ${Number.isFinite(attempt) ? attempt : 1}/${Number.isFinite(maximum) ? maximum : 2})`}</p>
-          <p className="cegis-violation-count">{violations.length} violation{violations.length === 1 ? '' : 's'} detected</p>
-          <button className="btn-expand" onClick={() => setExpanded(!expanded)}>
-            {expanded ? 'Hide violations ▲' : 'Show violations ▼'}
-          </button>
-          {expanded && (
-            <div className="cegis-violations">
-              {violations.length === 0 ? (
-                <p className="cegis-empty">No counterexample details were provided.</p>
-              ) : violations.map((violation, index) => {
-                const details = violation?.details && typeof violation.details === 'object' ? violation.details : {};
-                const ruleId = details.rule_id || violation?.rule_id || 'Unknown rule';
-                const description = violation?.description || details.description || 'No violation summary provided.';
-                const files = details.file_paths || violation?.file_paths || [];
-                const nodes = details.node_ids || violation?.node_ids || [];
-                const expected = details.expected_bound ?? 'Unavailable';
-                const actual = details.actual_value ?? 'Unavailable';
-                const hint = details.repair_hint || 'No repair hint provided.';
-                return (
-                  <div className="cegis-violation" key={`${ruleId}-${index}`}>
-                    <strong>{ruleId}</strong>
-                    <p>{description}</p>
-                    <dl>
-                      <dt>Conflicting files</dt>
-                      <dd>{Array.isArray(files) ? (files.join(', ') || 'None') : String(files)}</dd>
-                      <dt>Affected graph nodes</dt>
-                      <dd>{Array.isArray(nodes) ? (nodes.join(', ') || 'None') : String(nodes)}</dd>
-                      <dt>Expected bound</dt>
-                      <dd>{typeof expected === 'object' ? JSON.stringify(expected) : String(expected)}</dd>
-                      <dt>Actual value</dt>
-                      <dd>{typeof actual === 'object' ? JSON.stringify(actual) : String(actual)}</dd>
-                      <dt>Suggested repair</dt>
-                      <dd>{hint}</dd>
-                    </dl>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+      <VerificationFeedbackMessage
+        data={data}
+        icon={EVENT_ICONS.verification_feedback}
+      />
     );
   }
 
@@ -197,7 +132,6 @@ export function AgentMessage({ event }) {
 
 export default function AgentPanel() {
   const [isOpen, setIsOpen] = useState(null);
-  const [input, setInput] = useState('');
   const [events, setEvents] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [chatHistory, setChatHistory] = useState([]);
@@ -205,10 +139,14 @@ export default function AgentPanel() {
   const [loadingProjects, setLoadingProjects] = useState(true);
   const [projectsError, setProjectsError] = useState('');
   const [selectionOverride, setSelectionOverride] = useState(null);
+  const [inputOverride, setInputOverride] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const location = useLocation();
   const [searchParams] = useSearchParams();
+  const requestedPrompt = searchParams.get('prompt') || '';
+  const input = inputOverride?.key === requestedPrompt ? inputOverride.value : requestedPrompt;
+  const setInput = (value) => setInputOverride({ key: requestedPrompt, value });
   const requestedServiceId = searchParams.get('serviceId');
   const requestedServiceName = searchParams.get('serviceName');
   const selectionKey = `${requestedServiceId || ''}:${requestedServiceName || ''}`;

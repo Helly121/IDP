@@ -4,7 +4,9 @@
  */
 
 import { useState, useRef, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api/client';
+import VerificationFeedbackMessage from '../components/VerificationFeedbackMessage';
 import './AgentPage.css';
 
 // Clean SVG Icons for event types
@@ -32,6 +34,11 @@ const EventIcons = {
       <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
       <line x1="12" y1="9" x2="12" y2="13" />
       <line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  ),
+  verification_feedback: (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1ed760" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
     </svg>
   ),
   final_response: (
@@ -120,6 +127,15 @@ function AgentMessage({ event }) {
     );
   }
 
+  if (type === 'verification_feedback') {
+    return (
+      <VerificationFeedbackMessage
+        data={data}
+        icon={EventIcons.verification_feedback}
+      />
+    );
+  }
+
   if (type === 'approval_required') {
     return (
       <div className="agent-msg agent-msg-approval">
@@ -165,12 +181,22 @@ function AgentMessage({ event }) {
 }
 
 export default function AgentPage() {
-  const [input, setInput] = useState('');
+  const [searchParams] = useSearchParams();
+  const requestedPrompt = searchParams.get('prompt') || '';
+  const [inputOverride, setInputOverride] = useState(null);
+  const input = inputOverride?.key === requestedPrompt ? inputOverride.value : requestedPrompt;
+  const setInput = (value) => setInputOverride({ key: requestedPrompt, value });
   const [history, setHistory] = useState([]);
   const [currentEvents, setCurrentEvents] = useState([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (requestedPrompt) {
+      inputRef.current?.focus();
+    }
+  }, [requestedPrompt]);
 
   useEffect(() => {
     if (messagesEndRef.current) {

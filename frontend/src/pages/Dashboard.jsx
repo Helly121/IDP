@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/client';
+import VerificationArchitecture from '../components/VerificationArchitecture/VerificationArchitecture';
 import {
   HOURS_SAVED_PER_ACTIVE_SERVICE,
   calculateTotalHoursSaved,
@@ -477,6 +478,8 @@ export default function Dashboard() {
           </div>
         </div>
       </section>
+
+      <VerificationArchitecture />
 
       {/* ── SECTION 2: "What is Keystone IDP" (Screenshot 3 Style) ───── */}
       <section className="what-is-section container">

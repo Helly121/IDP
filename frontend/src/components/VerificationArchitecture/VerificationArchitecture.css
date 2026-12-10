@@ -1,0 +1,1047 @@
+/* ── CLIV-CEGIS Architecture & Verification Section ───────────────── */
+.cliv-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-4) 0;
+}
+
+.cliv-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-6);
+  flex-wrap: wrap;
+}
+
+.cliv-subtitle {
+  margin-top: var(--space-3);
+  color: var(--color-text-secondary);
+  max-width: 780px;
+  font-size: 0.96rem;
+  line-height: 1.6;
+}
+
+.cliv-subtitle strong {
+  color: var(--color-text-primary);
+}
+
+.cliv-paradigm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.95rem;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-surface);
+  border: 1px solid rgba(30, 215, 96, 0.35);
+  color: var(--color-accent-light);
+  font-size: 0.78rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cliv-paradigm-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 10px var(--color-accent);
+}
+
+/* ── Paradigm Contrast Strip ────────────────────────────────────── */
+.cliv-contrast-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.cliv-contrast-card {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cliv-contrast-ours {
+  border-color: rgba(30, 215, 96, 0.35);
+  background: linear-gradient(145deg, rgba(30, 215, 96, 0.08), rgba(18, 20, 29, 0.92));
+}
+
+.cliv-contrast-tag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+}
+
+.cliv-tag-accent {
+  color: var(--color-accent);
+}
+
+.cliv-contrast-card h3 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cliv-contrast-card p {
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+
+.cliv-contrast-card code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--color-accent-light);
+}
+
+/* ── Interactive Pipeline SVG Shell ─────────────────────────────── */
+.cliv-diagram-shell {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  box-shadow: var(--shadow-md);
+}
+
+.cliv-diagram-top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.cliv-panel-kicker {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-accent);
+  margin-bottom: 0.25rem;
+}
+
+.cliv-panel-title {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cliv-panel-hint {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.cliv-pipeline-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr);
+  gap: var(--space-5);
+  align-items: stretch;
+}
+
+.cliv-svg-scroll {
+  width: 100%;
+  overflow-x: auto;
+  background: #090c12;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.cliv-pipeline-svg {
+  width: 100%;
+  min-width: 680px;
+  height: auto;
+  display: block;
+}
+
+.svg-edge {
+  fill: none;
+  stroke: #52525b;
+  stroke-width: 2;
+}
+
+.svg-edge-emerald {
+  stroke: rgba(30, 215, 96, 0.72);
+}
+
+.svg-edge-error {
+  stroke: rgba(239, 68, 68, 0.82);
+}
+
+.svg-edge-feedback {
+  stroke: rgba(239, 68, 68, 0.8);
+  stroke-dasharray: 6 4;
+}
+
+.svg-edge-pill-bg {
+  fill: #1f1215;
+  stroke: rgba(239, 68, 68, 0.45);
+  stroke-width: 1;
+}
+
+.svg-edge-pill-text {
+  fill: #fca5a5;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.svg-branch-label-sat {
+  fill: #1ed760;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.svg-branch-label-unsat {
+  fill: #f87171;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.svg-stage-node {
+  cursor: pointer;
+  outline: none;
+}
+
+.svg-node-card {
+  fill: #121621;
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1.5;
+  transition: stroke 160ms ease, fill 160ms ease;
+}
+
+.svg-stage-node:hover .svg-node-card,
+.svg-stage-node:focus-visible .svg-node-card {
+  fill: #171d2c;
+  stroke: rgba(255, 255, 255, 0.45);
+}
+
+.svg-stage-node.selected .svg-node-card {
+  fill: #16221c;
+  stroke: #1ed760;
+  stroke-width: 2.2;
+}
+
+.svg-stage-node.accent-error.selected .svg-node-card {
+  fill: #241316;
+  stroke: #ef4444;
+}
+
+.svg-stage-node.accent-warning.selected .svg-node-card {
+  fill: #241d11;
+  stroke: #f59e0b;
+}
+
+.svg-stage-node.accent-info.selected .svg-node-card {
+  fill: #111f2b;
+  stroke: #38bdf8;
+}
+
+.svg-step-badge {
+  fill: rgba(30, 215, 96, 0.16);
+}
+
+.svg-stage-node.accent-error .svg-step-badge {
+  fill: rgba(239, 68, 68, 0.18);
+}
+
+.svg-stage-node.accent-warning .svg-step-badge {
+  fill: rgba(245, 158, 11, 0.18);
+}
+
+.svg-stage-node.accent-info .svg-step-badge {
+  fill: rgba(56, 189, 248, 0.18);
+}
+
+.svg-step-text {
+  fill: #e4e4e7;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.svg-node-role {
+  fill: #a1a1aa;
+  font-family: var(--font-family);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.svg-node-title {
+  fill: #ffffff;
+  font-family: var(--font-family);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.svg-node-file {
+  fill: #6ee7b7;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+}
+
+/* ── Stage Inspector Panel ──────────────────────────────────────── */
+.cliv-inspector {
+  background: var(--color-bg-inner-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cliv-inspector-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cliv-step-chip {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.22rem 0.55rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-success-bg);
+  color: var(--color-accent-light);
+}
+
+.cliv-step-chip.accent-error {
+  background: var(--color-error-bg);
+  color: #fca5a5;
+}
+
+.cliv-step-chip.accent-warning {
+  background: var(--color-warning-bg);
+  color: #fcd34d;
+}
+
+.cliv-step-chip.accent-info {
+  background: var(--color-info-bg);
+  color: #7dd3fc;
+}
+
+.cliv-inspector-role {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.cliv-inspector-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cliv-inspector-summary {
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+
+.cliv-inspector-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  border-top: 1px solid var(--color-border-subtle);
+  padding-top: var(--space-3);
+  margin-top: auto;
+}
+
+.cliv-inspector-meta dt {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.cliv-inspector-meta dd {
+  font-size: 0.82rem;
+  color: var(--color-text-primary);
+  margin: 0.1rem 0 0;
+  word-break: break-word;
+}
+
+.cliv-inspector-meta code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--color-accent-light);
+}
+
+/* ── Live Adversarial Demo CTA Bar ──────────────────────────────── */
+.cliv-demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-lg);
+  background: rgba(30, 215, 96, 0.06);
+  border: 1px solid rgba(30, 215, 96, 0.25);
+}
+
+.cliv-demo-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  max-width: 720px;
+}
+
+.cliv-demo-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-accent);
+}
+
+.cliv-demo-copy p {
+  font-size: 0.86rem;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+
+.cliv-demo-copy code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--color-text-primary);
+}
+
+.cliv-demo-btn {
+  white-space: nowrap;
+}
+
+/* ── Tabbed Technical Deep-Dive ─────────────────────────────────── */
+.cliv-deepdive-card {
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.cliv-tabs {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-border);
+  padding-bottom: var(--space-3);
+}
+
+.cliv-tab-btn {
+  padding: 0.55rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.cliv-tab-btn:hover {
+  color: var(--color-text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.cliv-tab-btn.active {
+  color: var(--color-text-inverse);
+  background: var(--color-accent);
+}
+
+.cliv-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.cliv-tab-intro h3 {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  margin-bottom: 0.35rem;
+}
+
+.cliv-tab-intro p {
+  font-size: 0.88rem;
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.cliv-tab-intro code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--color-accent-light);
+}
+
+/* ── UMIG 4-Plane SVG & Cards ───────────────────────────────────── */
+.cliv-umig-svg {
+  width: 100%;
+  min-width: 640px;
+  height: auto;
+  display: block;
+}
+
+.umig-lane {
+  fill: rgba(255, 255, 255, 0.02);
+  stroke: rgba(255, 255, 255, 0.14);
+  stroke-width: 1.2;
+}
+
+.umig-lane.lane-emerald {
+  stroke: rgba(30, 215, 96, 0.45);
+}
+
+.umig-lane.lane-purple {
+  stroke: rgba(168, 85, 247, 0.45);
+}
+
+.umig-lane.lane-info {
+  stroke: rgba(56, 189, 248, 0.45);
+}
+
+.umig-lane.lane-warning {
+  stroke: rgba(245, 158, 11, 0.45);
+}
+
+.umig-lane-title {
+  fill: #e4e4e7;
+  font-family: var(--font-family);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.umig-node {
+  fill: #131824;
+  stroke: rgba(255, 255, 255, 0.18);
+  stroke-width: 1.2;
+}
+
+.umig-node-label {
+  fill: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.umig-node-sub {
+  fill: #a1a1aa;
+  font-family: var(--font-family);
+  font-size: 10px;
+}
+
+.umig-edge {
+  fill: none;
+  stroke: #1ed760;
+  stroke-width: 2;
+}
+
+.umig-edge-label {
+  fill: #6ee7b7;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cliv-umig-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.cliv-plane-card {
+  background: var(--color-bg-inner-card);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cliv-plane-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cliv-plane-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+
+.cliv-plane-dot.accent-info {
+  background: var(--color-info);
+}
+
+.cliv-plane-dot.accent-purple {
+  background: #c084fc;
+}
+
+.cliv-plane-dot.accent-warning {
+  background: var(--color-warning);
+}
+
+.cliv-plane-card h4 {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cliv-plane-source {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+}
+
+.cliv-plane-source code {
+  font-family: var(--font-mono);
+  color: var(--color-accent-light);
+}
+
+.cliv-node-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.cliv-node-chip {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  padding: 0.16rem 0.42rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-primary);
+}
+
+.cliv-plane-attrs {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+}
+
+.cliv-edge-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.cliv-edge-item {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  padding: 0.65rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.cliv-edge-item code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--color-accent-light);
+  font-weight: 700;
+}
+
+.cliv-edge-item span {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--color-text-primary);
+}
+
+.cliv-edge-item small {
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+}
+
+/* ── Tab 2: Formal Math & Invariant Table ───────────────────────── */
+.cliv-math-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.cliv-math-card {
+  background: var(--color-bg-inner-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cliv-math-kicker {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-accent);
+}
+
+.cliv-math-card h3 {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cliv-math-card p {
+  font-size: 0.84rem;
+  color: var(--color-text-secondary);
+  line-height: 1.55;
+}
+
+.cliv-formula-box {
+  background: #080b10;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 0.8rem 1rem;
+  overflow-x: auto;
+}
+
+.cliv-formula-box code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: #e4e4e7;
+  line-height: 1.75;
+}
+
+.cliv-tier-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.cliv-tier-badge {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.22rem 0.55rem;
+  border-radius: var(--radius-sm);
+}
+
+.cliv-tier-badge.tier-low {
+  background: var(--color-success-bg);
+  color: var(--color-accent-light);
+}
+
+.cliv-tier-badge.tier-medium {
+  background: var(--color-info-bg);
+  color: #7dd3fc;
+}
+
+.cliv-tier-badge.tier-high {
+  background: var(--color-warning-bg);
+  color: #fcd34d;
+}
+
+.cliv-tier-badge.tier-critical {
+  background: var(--color-error-bg);
+  color: #fca5a5;
+}
+
+.cliv-invariants-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.cliv-invariants-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.83rem;
+}
+
+.cliv-invariants-table th,
+.cliv-invariants-table td {
+  text-align: left;
+  padding: 0.75rem 0.9rem;
+  border-bottom: 1px solid var(--color-border-subtle);
+  vertical-align: top;
+}
+
+.cliv-invariants-table th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.cliv-invariants-table td {
+  color: var(--color-text-secondary);
+}
+
+.cliv-invariants-table td strong {
+  color: var(--color-text-primary);
+}
+
+.cliv-invariants-table code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--color-accent-light);
+}
+
+.cliv-rule-expr {
+  color: #e4e4e7 !important;
+}
+
+/* ── Tab 3: Evaluation KPIs, Latency & Repro Badge ──────────────── */
+.cliv-eval-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.cliv-eval-kpi {
+  background: var(--color-bg-inner-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cliv-eval-kpi.featured {
+  border-color: rgba(30, 215, 96, 0.38);
+  background: linear-gradient(155deg, rgba(30, 215, 96, 0.08), rgba(18, 20, 28, 0.95));
+}
+
+.cliv-eval-top {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.cliv-eval-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+}
+
+.cliv-eval-delta {
+  align-self: flex-start;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.18rem 0.5rem;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-surface);
+  color: var(--color-accent-light);
+}
+
+.cliv-eval-compare {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.cliv-eval-compare small {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--color-text-muted);
+}
+
+.cliv-eval-compare strong {
+  font-size: 0.95rem;
+  color: var(--color-text-secondary);
+}
+
+.cliv-eval-compare strong.accent {
+  color: var(--color-accent);
+  font-size: 1.05rem;
+}
+
+.cliv-eval-arrow {
+  color: var(--color-text-muted);
+}
+
+.cliv-eval-detail {
+  font-size: 0.77rem;
+  color: var(--color-text-secondary);
+  line-height: 1.45;
+  margin-top: auto;
+}
+
+.cliv-latency-card {
+  background: var(--color-bg-inner-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cliv-latency-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.cliv-latency-header h4 {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  margin-bottom: 0.25rem;
+}
+
+.cliv-latency-header p {
+  font-size: 0.84rem;
+  color: var(--color-text-secondary);
+}
+
+.cliv-latency-pill {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 0.3rem 0.7rem;
+  border-radius: var(--radius-full);
+  background: var(--color-info-bg);
+  color: #7dd3fc;
+}
+
+.cliv-latency-bars {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cliv-latency-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.cliv-latency-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 0.8rem;
+  color: var(--color-text-primary);
+  flex-wrap: wrap;
+}
+
+.cliv-latency-meta code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--color-text-secondary);
+}
+
+.cliv-latency-track {
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.cliv-latency-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: linear-gradient(90deg, #1ed760, #38bdf8);
+}
+
+.cliv-eval-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.cliv-eval-scope {
+  font-size: 0.78rem;
+  color: var(--color-text-muted);
+  max-width: 660px;
+  line-height: 1.5;
+}
+
+.cliv-eval-scope code {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--color-text-secondary);
+}
+
+.cliv-repro-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: #080b10;
+  border: 1px solid var(--color-border);
+}
+
+.cliv-repro-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--color-accent);
+}
+
+.cliv-repro-badge code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--color-text-primary);
+}
+
+.cliv-repro-copy {
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cliv-repro-copy:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-border-hover);
+}
+
+/* ── Responsive Breakpoints ─────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .cliv-pipeline-grid,
+  .cliv-umig-cards,
+  .cliv-eval-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cliv-pipeline-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .cliv-contrast-grid,
+  .cliv-umig-cards,
+  .cliv-edge-strip,
+  .cliv-math-grid,
+  .cliv-eval-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}

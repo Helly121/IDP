@@ -49,3 +49,44 @@ export function formatRiskTier(tier) {
   const value = String(tier || '').toUpperCase();
   return value ? `${value.charAt(0)}${value.slice(1).toLowerCase()} Risk` : 'Unknown Risk';
 }
+
+export function normalizeVerificationFeedback(data) {
+  const payload = data && typeof data === 'object' ? data : {};
+  const riskScore = parseRiskScore(payload.risk_score);
+  const riskTier = typeof payload.risk_tier === 'string'
+    ? payload.risk_tier.toUpperCase()
+    : 'UNKNOWN';
+
+  const rawViolations = Array.isArray(payload.violations)
+    ? payload.violations
+    : Array.isArray(payload.counterexamples)
+      ? payload.counterexamples
+      : [];
+
+  const violations = rawViolations.map((violation) => {
+    const details = violation?.details && typeof violation.details === 'object'
+      ? violation.details
+      : {};
+    return {
+      ruleId: details.rule_id || violation?.rule_id || 'Unknown rule',
+      description: violation?.description || details.description || 'No violation summary provided.',
+      files: details.file_paths || violation?.file_paths || [],
+      nodes: details.node_ids || violation?.node_ids || [],
+      expected: details.expected_bound ?? 'Unavailable',
+      actual: details.actual_value ?? 'Unavailable',
+      hint: details.repair_hint || 'No repair hint provided.',
+    };
+  });
+
+  const attempt = Number(payload.attempt);
+  const maximum = Number(payload.maximum_attempts);
+
+  return {
+    sat: payload.sat === true,
+    riskScore,
+    riskTier,
+    attempt: Number.isFinite(attempt) ? attempt : 1,
+    maximum: Number.isFinite(maximum) ? maximum : 2,
+    violations,
+  };
+}
